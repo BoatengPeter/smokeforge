@@ -6,6 +6,8 @@ semantic versioning with pre-1.0 releases using `v0.x.y`.
 
 ## [Unreleased]
 
+## [0.3.11] - 2026-12-05
+
 ### Fixed
 
 - `smokeforge new <dir> --preset <id>` infers `--kind` and `--stack` when the

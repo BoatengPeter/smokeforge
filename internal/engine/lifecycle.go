@@ -247,6 +247,7 @@ func prepareRemove(req RemoveRequest) (*preparedRemove, error) {
 
 	removal, err := expandRemovals(
 		req.Registry.Manifest,
+		pc.target.Stack,
 		pc.target.Features,
 		req.Features,
 		req.Cascade,

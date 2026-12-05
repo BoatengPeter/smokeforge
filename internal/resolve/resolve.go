@@ -62,6 +62,7 @@ type selection struct {
 	feature     manifest.Feature
 	variant     *manifest.Variant
 	variantID   string
+	stackID     string
 	overlayPath string
 }
 
@@ -1452,6 +1453,7 @@ func buildSelection(
 		feature:     feature,
 		variant:     variant,
 		variantID:   resolvedVariantID,
+		stackID:     stack.ID,
 		overlayPath: overlayPath,
 	}, nil
 }
@@ -1653,12 +1655,7 @@ func validateRelationships(selections []*selection) error {
 }
 
 func requirements(entry *selection) []string {
-	refs := append([]string{}, entry.feature.Requires...)
-	if entry.variant != nil {
-		refs = append(refs, entry.variant.Requires...)
-	}
-
-	return refs
+	return entry.feature.RequiresFor(entry.variantID, entry.stackID)
 }
 
 func conflicts(entry *selection) []string {

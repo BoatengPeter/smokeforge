@@ -68,7 +68,7 @@ allows only one, and the project name defaults to the target directory):
   api-custom     Backend API where you choose every feature (kind backend; needs --stack)
 
 Required companions are added automatically: auth adds database, and CI adds
-E2E. Use --feature to select individual features instead of a preset.`,
+E2E on Next.js and Electron. Use --feature to select individual features instead of a preset.`,
 		Example: `  smokeforge new my-app
   smokeforge new my-app --preset frontend
   smokeforge new my-saas --preset fullstack

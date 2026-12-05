@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"golang.org/x/mod/module"
 	"golang.org/x/mod/semver"
 	"gopkg.in/yaml.v3"
 )
@@ -19,7 +20,8 @@ var ErrCLITooOld = errors.New("smokeforge is too old for this registry")
 // It decodes leniently on purpose: it runs before the strict parse, so an
 // older CLI facing a registry with fields it does not know gets an upgrade
 // message instead of a YAML "field not found" error. Development builds
-// ("dev", "(devel)", or any non-semver version) skip the check.
+// ("dev", "(devel)", Go VCS pseudo-versions, or any non-semver version) skip
+// the check.
 func CheckCompatibility(data []byte, cliVersion string) error {
 	var header struct {
 		MinCLIVersion string `yaml:"minCliVersion"`
@@ -39,7 +41,12 @@ func CheckCompatibility(data []byte, cliVersion string) error {
 		return err
 	}
 
-	current := semver.Canonical(withV(strings.TrimSpace(cliVersion)))
+	trimmed := withV(strings.TrimSpace(cliVersion))
+	if module.IsPseudoVersion(trimmed) {
+		return nil
+	}
+
+	current := semver.Canonical(trimmed)
 	if current == "" {
 		return nil
 	}

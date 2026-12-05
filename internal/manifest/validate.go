@@ -397,9 +397,70 @@ func validateFeatureReferences(features []Feature) error {
 				return err
 			}
 		}
+
+		if err := validateStackRequires(feature, "", feature.StackRequires, byID); err != nil {
+			return err
+		}
+
+		for _, variant := range feature.Variants {
+			if err := validateStackRequires(feature, variant.ID, variant.StackRequires, byID); err != nil {
+				return err
+			}
+		}
 	}
 
 	return nil
+}
+
+// validateStackRequires checks that each keyed stack is one the feature
+// applies to and that every requirement is available on that stack.
+func validateStackRequires(
+	source Feature,
+	variantID string,
+	stackRequires map[string][]string,
+	byID map[string]Feature,
+) error {
+	for _, stackID := range slices.Sorted(maps.Keys(stackRequires)) {
+		if !featureHasOverlay(source, variantID, stackID) {
+			return fmt.Errorf("feature %q: stackRequires has no overlay for stack %q", source.ID, stackID)
+		}
+
+		for _, ref := range stackRequires[stackID] {
+			if err := validateReference(source, ref, byID); err != nil {
+				return err
+			}
+
+			id, variantID, _ := strings.Cut(ref, ":")
+			if !featureHasOverlay(byID[id], variantID, stackID) {
+				return fmt.Errorf(
+					"feature %q: required %q is not available on stack %q",
+					source.ID,
+					ref,
+					stackID,
+				)
+			}
+		}
+	}
+
+	return nil
+}
+
+func featureHasOverlay(feature Feature, variantID, stackID string) bool {
+	if strings.TrimSpace(feature.Overlays[stackID]) != "" {
+		return true
+	}
+
+	for _, variant := range feature.Variants {
+		if variantID != "" && variant.ID != variantID {
+			continue
+		}
+
+		if strings.TrimSpace(variant.Overlays[stackID]) != "" {
+			return true
+		}
+	}
+
+	return false
 }
 
 func validateReference(source Feature, ref string, byID map[string]Feature) error {

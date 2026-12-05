@@ -87,25 +87,51 @@ type Stack struct {
 // Feature declares a composable capability, its variants, and its dependency
 // and conflict rules.
 type Feature struct {
-	ID        string            `yaml:"id"`
-	Name      string            `yaml:"name"`
-	Kinds     []string          `yaml:"kinds"`
-	Stacks    []string          `yaml:"stacks"`
-	Variants  []Variant         `yaml:"variants"`
-	Requires  []string          `yaml:"requires"`
-	Conflicts []string          `yaml:"conflicts"`
-	Overlays  map[string]string `yaml:"overlays"`
+	ID       string    `yaml:"id"`
+	Name     string    `yaml:"name"`
+	Kinds    []string  `yaml:"kinds"`
+	Stacks   []string  `yaml:"stacks"`
+	Variants []Variant `yaml:"variants"`
+	Requires []string  `yaml:"requires"`
+	// StackRequires adds requirements that apply only when the feature is
+	// applied to the keyed stack.
+	StackRequires map[string][]string `yaml:"stackRequires"`
+	Conflicts     []string            `yaml:"conflicts"`
+	Overlays      map[string]string   `yaml:"overlays"`
+}
+
+// RequiresFor returns the feature's requirements on stackID, including those
+// of variantID when it names one of the feature's variants.
+func (f Feature) RequiresFor(variantID, stackID string) []string {
+	var refs []string
+
+	refs = append(refs, f.Requires...)
+	refs = append(refs, f.StackRequires[stackID]...)
+
+	for _, variant := range f.Variants {
+		if variantID != "" && variant.ID == variantID {
+			refs = append(refs, variant.Requires...)
+			refs = append(refs, variant.StackRequires[stackID]...)
+
+			break
+		}
+	}
+
+	return refs
 }
 
 // Variant selects an implementation of a feature.
 type Variant struct {
-	ID        string            `yaml:"id"`
-	Name      string            `yaml:"name"`
-	Default   bool              `yaml:"default"`
-	Stacks    []string          `yaml:"stacks"`
-	Requires  []string          `yaml:"requires"`
-	Conflicts []string          `yaml:"conflicts"`
-	Overlays  map[string]string `yaml:"overlays"`
+	ID       string   `yaml:"id"`
+	Name     string   `yaml:"name"`
+	Default  bool     `yaml:"default"`
+	Stacks   []string `yaml:"stacks"`
+	Requires []string `yaml:"requires"`
+	// StackRequires adds requirements that apply only when the variant is
+	// applied to the keyed stack.
+	StackRequires map[string][]string `yaml:"stackRequires"`
+	Conflicts     []string            `yaml:"conflicts"`
+	Overlays      map[string]string   `yaml:"overlays"`
 }
 
 // Parse decodes a single YAML manifest document and rejects unknown fields.

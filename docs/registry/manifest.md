@@ -49,6 +49,10 @@ overlay directory contains `overlay.yaml` and optional `files/`.
 - `smokeforge` downloads from
   `<source>/download/<tag>/registry.tar.gz` (GitHub releases layout).
 - `latest` resolves to the release marked latest and is cached by source+tag.
+  The CLI pins it to the concrete tag from the `latest/download` redirect
+  (`<source>/download/<tag>/…`), downloads the archive from that release, and
+  records the tag and archive SHA-256 in the project lockfile. The archive does
+  not carry its commit, so remote locks leave `commit` empty.
 - The tarball must contain a top-level `registry/` directory; extraction strips
   it into the cache entry.
 - No symlinks or hard links are allowed in the archive.
@@ -58,7 +62,8 @@ overlay directory contains `overlay.yaml` and optional `files/`.
   template variable `pattern`), set `minCliVersion` to the first CLI release
   that understands it. The CLI reads `minCliVersion` leniently before the
   strict parse, so an older CLI prints "run `smokeforge update`" instead of a
-  YAML error. Development builds (`dev`, `(devel)`) skip the check.
+  YAML error. Development builds (`dev`, `(devel)`, and Go VCS
+  pseudo-versions such as `v0.3.11-0.20261205…-abcdef`) skip the check.
 
 ## Top-level manifest
 
@@ -225,6 +230,7 @@ selected kind.
 | `stacks` | []string | Stack IDs; restricts the feature to specific stacks. |
 | `variants` | []Variant | Unique IDs; optional for boolean features. |
 | `requires` | []string | `feature` or `feature:variant`; auto-added transitively during resolution. |
+| `stackRequires` | map[string][]string | Stack ID → extra requirements that apply only when the feature is applied to that stack. The feature must have an overlay for the stack, and each requirement must be available on it. Requires CLI 0.3.11+. |
 | `conflicts` | []string | Same reference syntax; mutual exclusion. |
 | `overlays` | map[string]string | Stack ID → overlay directory. Required when the feature has no variants. |
 
@@ -235,6 +241,8 @@ selected kind.
 | `id` | string | Unique within the feature. |
 | `name` | string | Human-readable label. |
 | `default` | bool | At most one default per feature. |
+| `requires` | []string | Requirements added when this variant is selected. |
+| `stackRequires` | map[string][]string | Like the feature field, scoped to this variant: `ci:github` requires `testing:e2e` only on `next` and `desktop/electron`. |
 | `overlays` | map[string]string | Stack ID → overlay directory. Required for each supported stack. |
 
 Variant selection syntax: `--feature cache:redis`. A feature without an explicit
@@ -258,6 +266,8 @@ Loading is strict: unknown YAML fields are rejected (`KnownFields(true)`), and
 6. `requires`/`conflicts` reference declared features; self-references rejected.
 7. Variant references in `requires`/`conflicts` must exist on the target
    feature (resolved during selection).
+   `stackRequires` keys must be stacks the feature (or variant) has an overlay
+   for, and each requirement must have an overlay for that stack.
 8. Kind `max` values are non-negative.
 9. Every feature provides an overlay for every supported stack. Supported stacks
    are `feature.stacks` when set, otherwise all stacks whose kind is listed in

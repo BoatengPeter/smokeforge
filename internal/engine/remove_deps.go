@@ -2,13 +2,13 @@ package engine
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/BoatengPeter/smokeforge/internal/manifest"
 )
 
 func expandRemovals(
 	m *manifest.Manifest,
+	stackID string,
 	active []string,
 	requested []string,
 	cascade bool,
@@ -17,7 +17,7 @@ func expandRemovals(
 	expanded := append([]string{}, requested...)
 
 	for {
-		added, err := addDependentRemovals(m, active, removing, cascade)
+		added, err := addDependentRemovals(m, stackID, active, removing, cascade)
 		if err != nil {
 			return nil, err
 		}
@@ -47,6 +47,7 @@ func initialRemoving(active, requested []string) map[string]string {
 
 func addDependentRemovals(
 	m *manifest.Manifest,
+	stackID string,
 	active []string,
 	removing map[string]string,
 	cascade bool,
@@ -64,7 +65,7 @@ func addDependentRemovals(
 			continue
 		}
 
-		requiredID, blocked := blockingRequirement(feature, variantID, removing)
+		requiredID, blocked := blockingRequirement(feature.RequiresFor(variantID, stackID), removing)
 		if !blocked {
 			continue
 		}
@@ -85,12 +86,8 @@ func addDependentRemovals(
 	return added, nil
 }
 
-func blockingRequirement(
-	feature manifest.Feature,
-	variantID string,
-	removing map[string]string,
-) (string, bool) {
-	for _, ref := range featureRequirements(feature, variantID) {
+func blockingRequirement(refs []string, removing map[string]string) (string, bool) {
+	for _, ref := range refs {
 		requiredID, requiredVariant := splitFeature(ref)
 
 		removedVariant, removingRequired := removing[requiredID]
@@ -127,18 +124,4 @@ func findManifestFeature(m *manifest.Manifest, id string) (manifest.Feature, boo
 	}
 
 	return manifest.Feature{}, false
-}
-
-func featureRequirements(feature manifest.Feature, variantID string) []string {
-	refs := append([]string{}, feature.Requires...)
-
-	for _, variant := range feature.Variants {
-		if strings.TrimSpace(variantID) != "" && variant.ID == variantID {
-			refs = append(refs, variant.Requires...)
-
-			break
-		}
-	}
-
-	return refs
 }

@@ -249,7 +249,8 @@ smokeforge new my-app --preset frontend --feature docker --feature ci:github
 Feature dependencies are automatic:
 
 - `auth` adds `database:postgres`.
-- `ci` adds `testing:e2e`.
+- `ci` adds `testing:e2e` on Next.js and Electron, the stacks with a Playwright
+  overlay.
 - Removing a required feature is blocked unless you pass `--cascade`.
 
 ## Run a fullstack app locally

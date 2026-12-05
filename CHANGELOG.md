@@ -24,10 +24,17 @@ semantic versioning with pre-1.0 releases using `v0.x.y`.
 
 ### Added
 
+- Features and variants accept `stackRequires`, requirements that apply only
+  on the keyed stack. The registry uses it so `ci:github` pulls in
+  `testing:e2e` on `next` and `desktop/electron` without breaking stacks that
+  have no E2E overlay. `remove` guards these requirements per stack.
+
 - Registry manifests accept an optional `minCliVersion`. The CLI checks it
   before strict parsing, so an older CLI facing a newer registry reports
   "run `smokeforge update`" instead of a schema error. Development builds skip
   the check.
+- `minCliVersion` no longer rejects local Go VCS builds: pseudo-versions
+  (`v0.3.11-0.<timestamp>-<commit>`) are treated as development builds.
 - Template variables accept an optional `pattern` (anchored RE2). The CLI
   validates patterns and defaults when loading a registry, rejects
   non-matching `--var` values before writing, and validates wizard input.

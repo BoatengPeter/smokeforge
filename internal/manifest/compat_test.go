@@ -38,6 +38,9 @@ futureField: this CLI does not know about it
 		{name: "dev build skips the check", data: requiresNewer, current: "dev"},
 		{name: "go install devel build skips the check", data: requiresNewer, current: "(devel)"},
 		{name: "empty version skips the check", data: requiresNewer, current: ""},
+		{name: "VCS pseudo-version build skips the check", data: requiresNewer, current: "v0.3.11-0.20261205135615-a69be519a206"},
+		{name: "dirty VCS pseudo-version build skips the check", data: requiresNewer, current: "v0.3.11-0.20261205135615-a69be519a206+dirty"},
+		{name: "release candidate is still checked", data: requiresNewer, current: "v0.3.11-rc.1", wantErr: true, tooOld: true},
 		{
 			name:     "malformed requirement",
 			data:     "schemaVersion: 1\nminCliVersion: soon\n",

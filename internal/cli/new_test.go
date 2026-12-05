@@ -334,9 +334,9 @@ func TestNewRequiresSelection(t *testing.T) {
 			want: "stack",
 		},
 		{
-			name: "missing name",
+			name: "missing name without target directory",
 			args: []string{
-				"new", filepath.Join(t.TempDir(), "c"),
+				"new",
 				"--kind", "backend", "--stack", "test/plain",
 			},
 			want: "name",

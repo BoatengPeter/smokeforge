@@ -68,7 +68,11 @@ func cacheUsable(opts Options, dir string) bool {
 		return true
 	}
 
-	if opts.Tag != "latest" {
+	if _, err := readPin(dir); err != nil {
+		return false
+	}
+
+	if opts.Tag != latestTag {
 		return true
 	}
 

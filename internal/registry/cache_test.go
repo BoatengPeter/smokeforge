@@ -110,6 +110,14 @@ func TestCacheUsable(t *testing.T) {
 		t.Fatalf("write version: %v", err)
 	}
 
+	if cacheUsable(Options{Tag: "latest"}, dir) || cacheUsable(Options{Tag: "v1.0.0"}, dir) {
+		t.Fatal("cache without a registry pin must be refreshed")
+	}
+
+	if err := writePin(dir, pin{Tag: "v1.0.0", ArchiveSHA256: "abc"}); err != nil {
+		t.Fatalf("write pin: %v", err)
+	}
+
 	if !cacheUsable(Options{Tag: "latest"}, dir) {
 		t.Fatal("latest cache with matching version must be usable")
 	}

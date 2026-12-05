@@ -146,8 +146,12 @@ smokeforge has two separate releases:
   `manifest.yaml` that the CLI reads.
 
 The CLI downloads the latest registry release automatically. Projects record the
-registry version in `.smokeforge.lock.json`, so repeated generation can use the
-same template data. For local registry development, pass `--registry <dir>`.
+concrete registry release (for example `v0.10.1`, never `latest`) and the
+verified archive SHA-256 in `.smokeforge.lock.json`, so `add`, `remove`, and
+repeated generation use the same template data. Release archives do not carry
+their git commit, so `commit` stays empty for remote registries; a local
+`--registry <dir>` records its path, tag `local`, and git `HEAD` (suffixed
+`-dirty` for uncommitted changes). For local registry development, pass `--registry <dir>`.
 
 ## Only if you already have Go
 
@@ -184,6 +188,11 @@ Presets are starting points. Required companions are added automatically.
 | `desktop` | A secure Electron desktop app | Electron + React Router + shadcn/ui + TanStack Query + Zustand + SQLite + Drizzle |
 | `api` | A backend API with persistence and accounts | Backend + Postgres + JWT auth |
 | `api-custom` | Choosing your own backend features | Select database, cache, queue, scheduler, dedupe, compression, auth, TOTP, media, search, search sync, pagination, Docker, and CI |
+
+A preset that fits only one kind and stack needs no other flags: `--preset
+fullstack` and `--preset frontend` select the Next.js stack, and the project name
+defaults to the target directory name. When a preset fits several kinds or
+stacks, `--no-input` asks for `--kind` or `--stack` by name.
 
 Defaults are shape-aware: web fullstack uses `fullstack-api`, API + mobile uses `mobile-api`, workspace with an API uses `workspace-api`, backend uses `api`, and a client-only mobile project uses `mobile`.
 
@@ -615,8 +624,9 @@ under the user cache directory:
 $XDG_CACHE_HOME/smokeforge/registry/<hashed-source-tag>/
 ```
 
-Projects pin the registry tag, resolved commit, and template checksums in
-`.smokeforge.lock.json`. `--offline` uses the cache only. A local directory can
+Projects pin the concrete registry tag (`latest` is resolved through the
+release redirect), the verified archive SHA-256, the commit when known (local
+git registries only), and template checksums in `.smokeforge.lock.json`. `--offline` uses the cache only. A local directory can
 be used as a registry for development and tests:
 
 ```bash

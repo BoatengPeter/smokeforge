@@ -24,6 +24,7 @@ const (
 	maxArchiveBytes     = 512 << 20
 	maxChecksumFileSize = 4096
 	maxRedirects        = 10
+	latestTag           = "latest"
 )
 
 var tagPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
@@ -42,7 +43,7 @@ func prepareRemote(opts Options) (*remoteTarget, error) {
 	opts.Source = source
 
 	if opts.Tag == "" {
-		opts.Tag = "latest"
+		opts.Tag = latestTag
 	}
 
 	if !tagPattern.MatchString(opts.Tag) {
@@ -88,15 +89,7 @@ func loadRemote(ctx context.Context, opts Options) (*Result, error) {
 		return nil, fmt.Errorf("%w: %w", ErrOffline, cacheErr)
 	}
 
-	if err := download(ctx, target.options, target.dir); err != nil {
-		return nil, err
-	}
-
-	if err := writeCacheVersion(target.dir); err != nil {
-		return nil, err
-	}
-
-	return resultFromManifest(target.options, target.dir, false)
+	return downloadResult(ctx, target)
 }
 
 // Refresh forces a fresh download of a remote registry and replaces its cache
@@ -109,7 +102,7 @@ func Refresh(ctx context.Context, opts Options) (*Result, error) {
 	}
 
 	if isLocalSource(source) {
-		return loadLocal(source, opts.CLIVersion)
+		return loadLocal(ctx, source, opts.CLIVersion)
 	}
 
 	opts.Source = source
@@ -127,11 +120,20 @@ func Refresh(ctx context.Context, opts Options) (*Result, error) {
 		return nil, fmt.Errorf("clear registry cache: %w", err)
 	}
 
-	if err := download(ctx, target.options, target.dir); err != nil {
+	return downloadResult(ctx, target)
+}
+
+func downloadResult(ctx context.Context, target *remoteTarget) (*Result, error) {
+	pinned, err := download(ctx, target.options, target.dir)
+	if err != nil {
 		return nil, err
 	}
 
 	if err := writeCacheVersion(target.dir); err != nil {
+		return nil, err
+	}
+
+	if err := writePin(target.dir, pinned); err != nil {
 		return nil, err
 	}
 
@@ -148,13 +150,20 @@ func resultFromManifest(opts Options, dir string, fromCache bool) (*Result, erro
 		return nil, fmt.Errorf("validate cached registry: %w", err)
 	}
 
-	return &Result{
+	result := &Result{
 		Manifest:  m,
 		Source:    opts.Source,
 		Tag:       opts.Tag,
 		Dir:       dir,
 		FromCache: fromCache,
-	}, nil
+	}
+
+	if pinned, err := readPin(dir); err == nil {
+		result.Tag = pinned.Tag
+		result.ArchiveSHA256 = pinned.ArchiveSHA256
+	}
+
+	return result, nil
 }
 
 func validateSource(source string) error {
@@ -195,22 +204,25 @@ func isLoopbackHost(host string) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
-func download(ctx context.Context, opts Options, dir string) error {
-	client := newHTTPClient()
-
-	want, err := fetchChecksum(ctx, client, releaseURL(opts, checksumFileName))
+// download fetches, verifies, and extracts a release into dir. A "latest"
+// request is pinned to the tag the checksum request redirected to, and the
+// archive is fetched from that same release so both come from one release.
+func download(ctx context.Context, opts Options, dir string) (pin, error) {
+	want, tag, err := fetchReleaseChecksum(ctx, opts)
 	if err != nil {
-		return err
+		return pin{}, err
 	}
+
+	opts.Tag = tag
 
 	parent := filepath.Dir(dir)
 	if err := os.MkdirAll(parent, 0o750); err != nil {
-		return fmt.Errorf("create registry cache: %w", err)
+		return pin{}, fmt.Errorf("create registry cache: %w", err)
 	}
 
 	tempDir, err := os.MkdirTemp(parent, ".download-*")
 	if err != nil {
-		return fmt.Errorf("create registry staging directory: %w", err)
+		return pin{}, fmt.Errorf("create registry staging directory: %w", err)
 	}
 
 	defer func() {
@@ -219,39 +231,68 @@ func download(ctx context.Context, opts Options, dir string) error {
 
 	archivePath := filepath.Join(tempDir, archiveFileName)
 
-	got, err := fetchArchive(ctx, client, releaseURL(opts, archiveFileName), archivePath)
+	got, err := fetchArchive(ctx, newHTTPClient(), releaseURL(opts, archiveFileName), archivePath)
 	if err != nil {
-		return err
+		return pin{}, err
 	}
 
 	if got != want {
-		return fmt.Errorf("%w: got %s, want %s", ErrChecksumMismatch, got, want)
+		return pin{}, fmt.Errorf("%w: got %s, want %s", ErrChecksumMismatch, got, want)
 	}
 
 	extracted := filepath.Join(tempDir, "registry")
 	if err := extractArchive(ctx, archivePath, extracted); err != nil {
-		return err
+		return pin{}, err
 	}
 
 	contentRoot, err := archiveContentRoot(extracted)
 	if err != nil {
-		return err
+		return pin{}, err
 	}
 
 	if err := os.RemoveAll(dir); err != nil {
-		return fmt.Errorf("clear stale registry cache: %w", err)
+		return pin{}, fmt.Errorf("clear stale registry cache: %w", err)
 	}
 
 	if err := os.Rename(contentRoot, dir); err != nil {
-		return fmt.Errorf("commit registry cache: %w", err)
+		return pin{}, fmt.Errorf("commit registry cache: %w", err)
 	}
 
-	return nil
+	return pin{Tag: opts.Tag, ArchiveSHA256: got}, nil
+}
+
+// fetchReleaseChecksum fetches the release checksum and returns it with the
+// concrete tag: a "latest" request is resolved from the redirect target.
+func fetchReleaseChecksum(ctx context.Context, opts Options) (string, string, error) {
+	resolvedTag := ""
+	client := newHTTPClient()
+	client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if err := checkRedirect(req, via); err != nil {
+			return err
+		}
+
+		if resolvedTag == "" {
+			resolvedTag = tagFromReleaseURL(opts.Source, req.URL.String())
+		}
+
+		return nil
+	}
+
+	sum, err := fetchChecksum(ctx, client, releaseURL(opts, checksumFileName))
+	if err != nil {
+		return "", "", err
+	}
+
+	if opts.Tag == latestTag && resolvedTag != "" {
+		return sum, resolvedTag, nil
+	}
+
+	return sum, opts.Tag, nil
 }
 
 func releaseURL(opts Options, name string) string {
 	base := strings.TrimSuffix(opts.Source, "/")
-	if opts.Tag == "latest" {
+	if opts.Tag == latestTag {
 		return base + "/latest/download/" + name
 	}
 

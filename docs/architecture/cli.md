@@ -47,7 +47,9 @@ at most 64 characters. It is rendered verbatim into generated code, so quotes,
 `$`, backticks, slashes, and similar characters are rejected. Template
 variables are checked against their `choices` and `pattern` the same way.
 
-If `dir` is omitted, it defaults to the slug of the project name. The target must
+If `--name` is omitted, it defaults to the base name of `dir` (slugged when the
+base name is not a valid project name). If `dir` is omitted, it defaults to the
+slug of the project name. The target must
 not exist or must be empty. `new` supports backend, frontend, mobile, fullstack,
 workspace, and desktop projects. Fullstack can combine an API with explicit web,
 one or two mobile clients, and desktop. Workspace can generate an optional API
@@ -100,6 +102,14 @@ Flags: `--kind`, `--stack`, `--name`, `--preset`, `--feature id[:variant]`
 staging for debugging). Fullstack flags (`--clients`, `--backend`) and `--json`
 are planned.
 
+`--preset` infers `--kind` when the preset applies to exactly one kind that has
+stacks, and `--stack` when exactly one stack of that kind is allowed by the
+preset (fullstack and workspace kinds use `--backend` instead). With
+`--no-input`, an ambiguous preset fails before any write and names the missing
+flag and its choices, e.g. `kind is required: preset "mobile-api" applies to
+fullstack, mobile (use --kind)`. In a TTY the inferred values prefill the
+wizard.
+
 With `--no-input`, an empty feature selection uses the registry's default
 preset for the selected kind. Explicit features are merged with an explicit
 preset, and requirements are resolved transitively. Selecting a preset outside
@@ -124,7 +134,10 @@ smokeforge add <feature[:variant]>... [--project-dir <dir>] [--force]
 - Locates the project by walking up from `--project-dir` (default `.`) to
   `.smokeforge.json`.
 - Loads the registry from the project's recorded source and locked tag; pass
-  `--registry` to override the source for development.
+  `--registry` to override the source for development. A loaded release whose
+  archive SHA-256 differs from the locked `archiveSHA256` (a republished
+  release) is rejected. Locks written before tag resolution record `latest`
+  and accept any release.
 - Resolves the combined feature selection, auto-adds required companions, and
   applies only the new overlays in dependency order.
 - Refuses when any tracked file drifted from its recorded SHA-256. `--force`

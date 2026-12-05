@@ -6,6 +6,22 @@ semantic versioning with pre-1.0 releases using `v0.x.y`.
 
 ## [Unreleased]
 
+### Fixed
+
+- `smokeforge new <dir> --preset <id>` infers `--kind` and `--stack` when the
+  preset allows only one, and defaults `--name` to the target directory name,
+  so the README's `--preset frontend` and `--preset fullstack` commands work
+  non-interactively. Ambiguous presets name the missing flag and its choices.
+- `new --help` preset descriptions match the registry manifest (`fullstack` is
+  the Next.js-owned Postgres + Better Auth preset; `fullstack-api` is the API
+  one).
+- `.smokeforge.lock.json` pins the registry: a `latest` request records the
+  concrete release tag it resolved to and the verified archive SHA-256, and the
+  archive is downloaded from that same release. Local registries record the git
+  `HEAD` (with `-dirty` for uncommitted changes). `add`/`remove` reject a
+  locked release whose archive checksum changed; older `latest` locks still
+  load.
+
 ### Added
 
 - Registry manifests accept an optional `minCliVersion`. The CLI checks it

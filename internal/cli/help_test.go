@@ -53,6 +53,12 @@ func TestNewHelp(t *testing.T) {
 	if strings.Contains(out, "Production") {
 		t.Fatalf("new help should not label a preset as production:\n%s", out)
 	}
+
+	for _, want := range []string{"fullstack-api", "workspace-api", "Better Auth"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("new help presets drifted from the registry manifest, missing %q:\n%s", want, out)
+		}
+	}
 }
 
 func TestHelpSubcommand(t *testing.T) {

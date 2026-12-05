@@ -42,6 +42,7 @@ func buildState(
 		Registry: project.RegistryRef{
 			Source: req.Registry.Source,
 			Tag:    req.Registry.Tag,
+			Commit: req.Registry.Commit,
 		},
 		Variables:    metadata.variables,
 		Targets:      metadata.targets,
@@ -52,8 +53,10 @@ func buildState(
 	lock := &project.Lock{
 		LockVersion: 1,
 		Registry: project.RegistryLock{
-			Source: req.Registry.Source,
-			Tag:    req.Registry.Tag,
+			Source:        req.Registry.Source,
+			Tag:           req.Registry.Tag,
+			Commit:        req.Registry.Commit,
+			ArchiveSHA256: req.Registry.ArchiveSHA256,
 		},
 		Templates: metadata.templateHashes,
 		Overlays:  metadata.overlayHashes,

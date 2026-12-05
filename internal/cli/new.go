@@ -53,20 +53,25 @@ func newNewCmd(opts *options) *cobra.Command {
 		Short: "Create a project from the template registry",
 		Long: `Create a project from the official registry.
 
-Presets:
-  frontend       Next.js app with shadcn/ui, SEO, API helpers, and Jest
-  fullstack      API + explicit Next.js/web and optional mobile/desktop clients
-  workspace      API and optional web/desktop/Android/iOS monorepo
-  mobile         Android Compose or iOS SwiftUI client
-  mobile-api     API with Postgres/JWT plus Android/iOS clients
-  desktop        Secure Electron + React app with SQLite, TanStack Query, and Zustand
-  api            Backend API with Postgres and JWT authentication
-  api-custom     Backend API where you choose database, auth, TOTP, Docker, and CI
+Presets (registry manifest; the kind and stack are inferred when a preset
+allows only one, and the project name defaults to the target directory):
+  fullstack      Next.js with Postgres, Better Auth, Zustand, and TanStack Query (kind frontend, default)
+  frontend       Next.js base app without backend or client state (kind frontend)
+  fullstack-api  Go or Rust API + Next.js BFF with Postgres/JWT, Docker, and CI (kind fullstack, default; needs --backend)
+  mobile-api     API with Postgres/JWT plus Android/iOS clients (kind mobile or fullstack)
+  workspace-api  API with Postgres/JWT, CI, and any web/desktop/mobile client (kind workspace)
+  mobile         Android Compose or iOS SwiftUI client (kind mobile; needs --stack)
+  desktop        Electron + React with SQLite, TanStack Query, and Zustand (kind desktop)
+  desktop-egui   Rust egui local-first desktop app (kind desktop)
+  desktop-gpui   GPUI desktop app (kind desktop)
+  api            Backend API with Postgres and JWT (kind backend, default; needs --stack)
+  api-custom     Backend API where you choose every feature (kind backend; needs --stack)
 
 Required companions are added automatically: auth adds database, and CI adds
 E2E. Use --feature to select individual features instead of a preset.`,
 		Example: `  smokeforge new my-app
   smokeforge new my-app --preset frontend
+  smokeforge new my-saas --preset fullstack
   smokeforge new my-saas --kind fullstack --backend go/gin-layered --frontend next
   smokeforge new my-saas --kind fullstack --backend rust/axum --frontend next
   smokeforge new my-saas --kind fullstack --backend go/gin-layered --frontend next --desktop electron
@@ -127,7 +132,7 @@ func runNew(cmd *cobra.Command, opts *options, newOpts *newOptions, dir string) 
 		return err
 	}
 
-	selection, err := collectSelection(cmd, opts, newOpts, registryResult)
+	selection, err := collectSelection(cmd, opts, newOpts, registryResult, dir)
 	if err != nil {
 		return handleAbort(opts.out, err)
 	}
@@ -234,6 +239,7 @@ func collectSelection(
 	opts *options,
 	newOpts *newOptions,
 	registryResult *registry.Result,
+	dir string,
 ) (resolve.Selection, error) {
 	variables, err := parseVariables(newOpts.variables)
 	if err != nil {
@@ -253,6 +259,12 @@ func collectSelection(
 		Variables: variables,
 	}
 
+	if strings.TrimSpace(selection.Name) == "" {
+		selection.Name = defaultProjectName(dir)
+	}
+
+	selection = inferFromPreset(selection, registryResult.Manifest)
+
 	if isInteractive(cmd, newOpts) {
 		wizardSelection, err := runWizard(cmd, opts, registryResult, selection)
 		if err != nil {
@@ -261,6 +273,10 @@ func collectSelection(
 
 		selection = wizardSelection
 	} else {
+		if err := presetAmbiguityError(selection, registryResult.Manifest); err != nil {
+			return resolve.Selection{}, err
+		}
+
 		selection = withDefaultPreset(selection, registryResult.Manifest)
 	}
 
@@ -322,7 +338,7 @@ func validateSelection(selection *resolve.Selection) error {
 
 func validateProjectName(selection *resolve.Selection) error {
 	if strings.TrimSpace(selection.Name) == "" {
-		return errors.New("project name is required (use --name)")
+		return errors.New("project name is required (use --name or pass a target directory)")
 	}
 
 	if err := resolve.ValidateProjectName(selection.Name); err != nil {

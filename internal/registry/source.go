@@ -33,11 +33,20 @@ type Options struct {
 
 // Result is a validated registry manifest together with its origin.
 type Result struct {
-	Manifest  *manifest.Manifest
-	Source    string
-	Tag       string
-	Dir       string
-	FromCache bool
+	Manifest *manifest.Manifest
+	Source   string
+	// Tag is the concrete release tag. A remote "latest" request is resolved
+	// to the release it redirected to; local registries report "local".
+	Tag string
+	// Commit is the registry commit when it is known: the git HEAD of a local
+	// registry (suffixed "-dirty" for uncommitted changes). Release archives
+	// do not carry their commit, so remote registries leave it empty.
+	Commit string
+	// ArchiveSHA256 is the verified checksum of the downloaded release
+	// archive. Local registries have no archive and leave it empty.
+	ArchiveSHA256 string
+	Dir           string
+	FromCache     bool
 }
 
 // Load returns a validated registry manifest from a local directory or a
@@ -49,7 +58,7 @@ func Load(ctx context.Context, opts Options) (*Result, error) {
 	}
 
 	if isLocalSource(source) {
-		return loadLocal(source, opts.CLIVersion)
+		return loadLocal(ctx, source, opts.CLIVersion)
 	}
 
 	opts.Source = source
@@ -66,7 +75,7 @@ func isLocalSource(source string) bool {
 	return !strings.Contains(source, "://")
 }
 
-func loadLocal(dir, cliVersion string) (*Result, error) {
+func loadLocal(ctx context.Context, dir, cliVersion string) (*Result, error) {
 	absolute, err := filepath.Abs(dir)
 	if err != nil {
 		return nil, fmt.Errorf("resolve local registry %q: %w", dir, err)
@@ -89,6 +98,7 @@ func loadLocal(dir, cliVersion string) (*Result, error) {
 		Manifest: m,
 		Source:   dir,
 		Tag:      "local",
+		Commit:   localCommit(ctx, dir),
 		Dir:      dir,
 	}, nil
 }

@@ -93,7 +93,8 @@ renames into place. Mutation (`add`/`remove`) snapshots impacted files to
 ### 4. Pinned and verifiable
 
 Registry tarballs are verified with SHA-256 before extraction. Projects pin the
-registry tag, resolved commit, and template/overlay checksums in a lockfile.
+registry tag (`latest` resolved to the concrete release), archive SHA-256,
+commit when known, and template/overlay checksums in a lockfile.
 `--offline` works from cache only.
 
 ### 5. Composable, not combinatorial

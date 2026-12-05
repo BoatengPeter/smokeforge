@@ -411,11 +411,25 @@ func validateRegistry(reg *registry.Result, lock *project.Lock) error {
 		return errors.New("registry is required")
 	}
 
-	if lock.Registry.Tag != "" && reg.Tag != lock.Registry.Tag {
+	// Locks written before tag resolution record "latest"; any release
+	// satisfies them.
+	locked := lock.Registry.Tag
+	if locked != "" && locked != "latest" && reg.Tag != locked {
 		return fmt.Errorf(
 			"registry tag mismatch: project is locked to %q, loaded %q",
 			lock.Registry.Tag,
 			reg.Tag,
+		)
+	}
+
+	if lock.Registry.ArchiveSHA256 != "" && reg.ArchiveSHA256 != "" &&
+		lock.Registry.ArchiveSHA256 != reg.ArchiveSHA256 {
+		return fmt.Errorf(
+			"registry archive checksum mismatch for %q: project is locked to %s, loaded %s; "+
+				"the release was republished, so pass --registry with the original registry",
+			reg.Tag,
+			lock.Registry.ArchiveSHA256,
+			reg.ArchiveSHA256,
 		)
 	}
 

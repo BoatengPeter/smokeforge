@@ -326,6 +326,14 @@ Rules:
 - The built-in `project_name` is restricted by the CLI on `smokeforge new`:
   letters and digits (any script), spaces, `.`, `_`, and `-`, starting with a
   letter or digit, at most 64 characters. `project_slug` is derived from it.
+- Workspace roots (`workspace/monorepo`, `workspace/fullstack`,
+  `workspace/mobile`) and their overlays also receive `workspace_api`,
+  `workspace_web`, `workspace_desktop`, `workspace_android`, and
+  `workspace_ios`. Each holds the stack ID generated at `apps/<lane>` (for
+  example `go/gin-hexagonal` or `desktop/electron`) and is empty when that lane
+  is not selected, so root files such as CI workflows render only the selected
+  targets. These are CLI-provided (0.3.12+), not declared in `template.yaml`;
+  a registry that uses them must set `minCliVersion` accordingly.
 - The variable set must exactly match the stack's `variables` list.
 - Files ending in `.tmpl` are rendered and lose the suffix. Other files are
   copied byte-for-byte.

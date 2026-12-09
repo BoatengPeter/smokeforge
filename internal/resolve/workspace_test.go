@@ -246,3 +246,46 @@ func workspaceTargetByPath(plan *Plan, targetPath string) *TargetPlan {
 
 	return nil
 }
+
+func TestResolveWorkspaceRootSeesSelectedTargets(t *testing.T) {
+	t.Parallel()
+
+	plan, err := Resolve(workspaceManifest(), writeWorkspaceRegistry(t), Selection{
+		Name:    "Acme Desktop",
+		Kind:    "workspace",
+		Backend: "go/api",
+		Desktop: "egui",
+		Preset:  "workspace-api",
+		Variables: map[string]string{
+			"module_path":     "example.com/acme",
+			"package_manager": "pnpm",
+			"crate_name":      "acme_desktop",
+			"bundle_id":       "com.example.acme",
+			"api_url":         "http://localhost:8080",
+		},
+	})
+	if err != nil {
+		t.Fatalf("resolve: %v", err)
+	}
+
+	want := map[string]string{
+		"workspace_api":     "go/api",
+		"workspace_web":     "",
+		"workspace_desktop": "desktop/egui",
+		"workspace_android": "",
+		"workspace_ios":     "",
+	}
+
+	for name, value := range want {
+		got, ok := plan.Root.Variables[name]
+		if !ok || got != value {
+			t.Fatalf("root variable %s = %q (set %v), want %q", name, got, ok, value)
+		}
+	}
+
+	for _, target := range plan.Targets {
+		if _, leaked := target.Variables["workspace_api"]; leaked {
+			t.Fatalf("target %s received root-only variables", target.Path)
+		}
+	}
+}

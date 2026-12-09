@@ -1179,3 +1179,33 @@ func TestValidateProjectName(t *testing.T) {
 		}
 	}
 }
+
+func TestResolveFullstackRootSeesSelectedTargets(t *testing.T) {
+	t.Parallel()
+
+	plan, err := Resolve(fullstackManifest(), writeFullstackRegistry(t), Selection{
+		Name:    "Acme Mobile",
+		Kind:    "fullstack",
+		Backend: "go/api",
+		Mobiles: []string{"android/compose"},
+		Preset:  "mobile-api",
+		Variables: map[string]string{
+			"module_path":     "example.com/acme",
+			"package_manager": "pnpm",
+			"application_id":  "com.example.acme",
+			"package_name":    "com.example.acme",
+			"api_base_url":    "http://10.0.2.2:8080",
+		},
+	})
+	if err != nil {
+		t.Fatalf("resolve: %v", err)
+	}
+
+	if got := plan.Root.Variables["workspace_android"]; got != "android/compose" {
+		t.Fatalf("workspace_android = %q", got)
+	}
+
+	if got, ok := plan.Root.Variables["workspace_ios"]; !ok || got != "" {
+		t.Fatalf("workspace_ios = %q (set %v), want empty", got, ok)
+	}
+}

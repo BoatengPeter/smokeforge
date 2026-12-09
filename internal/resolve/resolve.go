@@ -646,6 +646,8 @@ func buildFullstackPlan(
 		return nil, err
 	}
 
+	addWorkspaceTargetVariables(&root, targets)
+
 	if stacks.frontend != nil && len(stacks.mobiles) > 0 {
 		mobileOverlay, overlayErr := loadRootOverlay(
 			registryDir,
@@ -708,6 +710,8 @@ func buildWorkspacePlan(
 	if err != nil {
 		return nil, err
 	}
+
+	addWorkspaceTargetVariables(&root, targets)
 
 	if stacks.backend != nil {
 		overlay, err := loadRootOverlay(registryDir, "overlays/workspace/monorepo/api", "api")
@@ -842,6 +846,35 @@ func resolveWorkspaceTargets(
 	}
 
 	return targets, api, nil
+}
+
+// workspaceTargetLanes maps each composable app path to the root template
+// variable that holds the stack generated there.
+var workspaceTargetLanes = []struct{ path, variable string }{
+	{path: "apps/api", variable: "workspace_api"},
+	{path: "apps/web", variable: "workspace_web"},
+	{path: "apps/desktop", variable: "workspace_desktop"},
+	{path: "apps/android", variable: "workspace_android"},
+	{path: "apps/ios", variable: "workspace_ios"},
+}
+
+// addWorkspaceTargetVariables lets root templates render only what the
+// selected targets need: each workspace_<lane> variable holds the lane's stack
+// ID, or is empty when the lane is not generated.
+func addWorkspaceTargetVariables(root *TargetPlan, targets []TargetPlan) {
+	if root.Variables == nil {
+		root.Variables = make(map[string]string, len(workspaceTargetLanes))
+	}
+
+	for _, lane := range workspaceTargetLanes {
+		root.Variables[lane.variable] = ""
+
+		for _, target := range targets {
+			if target.Path == lane.path {
+				root.Variables[lane.variable] = target.Stack.ID
+			}
+		}
+	}
 }
 
 func workspaceDesktopOverlay(desktop manifest.Stack) (path, featureID string) {

@@ -19,21 +19,32 @@ type Drift struct {
 }
 
 // CheckDrift compares every file recorded in state against the project tree.
-// Missing files are reported with Actual "missing".
+// Recorded paths are relative to each overlay's target directory. When several
+// overlays record the same file, only the last recorded hash is compared:
+// earlier hashes describe intermediate content a later overlay rewrote.
+// Missing files are reported with Actual "missing". Drift paths are relative
+// to the project root.
 func CheckDrift(root string, state *State) ([]Drift, error) {
 	if state == nil {
 		return nil, errors.New("check drift: state is required")
 	}
 
-	drifts := make([]Drift, 0)
+	expected := make(map[string]string)
 
 	for _, applied := range state.Applied {
-		fileDrifts, err := checkFiles(root, applied.Files)
-		if err != nil {
-			return nil, err
-		}
+		for path, hash := range applied.Files {
+			full, err := projectPath(applied.Target, path)
+			if err != nil {
+				return nil, fmt.Errorf("check drift: %w", err)
+			}
 
-		drifts = append(drifts, fileDrifts...)
+			expected[full] = hash
+		}
+	}
+
+	drifts, err := checkFiles(root, expected)
+	if err != nil {
+		return nil, err
 	}
 
 	sort.Slice(drifts, func(left, right int) bool {
@@ -41,6 +52,26 @@ func CheckDrift(root string, state *State) ([]Drift, error) {
 	})
 
 	return drifts, nil
+}
+
+// projectPath joins an overlay target and a target-relative file path into a
+// safe project-relative path. An empty target means the project root.
+func projectPath(target, path string) (string, error) {
+	clean, err := safeTrackedPath(path)
+	if err != nil {
+		return "", err
+	}
+
+	if target == "" || target == "." {
+		return clean, nil
+	}
+
+	cleanTarget, err := safeTrackedPath(target)
+	if err != nil {
+		return "", fmt.Errorf("target: %w", err)
+	}
+
+	return safeTrackedPath(cleanTarget + "/" + clean)
 }
 
 func checkFiles(root string, files map[string]string) ([]Drift, error) {
@@ -95,9 +126,10 @@ func Rehash(root string, state *State) error {
 
 	for index := range state.Applied {
 		files := state.Applied[index].Files
+		target := state.Applied[index].Target
 
 		for path := range files {
-			clean, err := safeTrackedPath(path)
+			clean, err := projectPath(target, path)
 			if err != nil {
 				return fmt.Errorf("rehash: %w", err)
 			}

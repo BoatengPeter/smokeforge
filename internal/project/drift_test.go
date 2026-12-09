@@ -126,3 +126,142 @@ func TestCheckDriftRejectsUnsafePath(t *testing.T) {
 		t.Fatalf("error = %v, want unsafe path error", err)
 	}
 }
+
+func TestCheckDriftResolvesPathsAgainstTarget(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	writeDriftFile(t, root, "apps/api/main.go", "package main\n")
+	writeDriftFile(t, root, "Makefile", "all:\n")
+
+	state := &State{
+		Applied: []AppliedOverlay{
+			{
+				Overlay: "database:postgres",
+				Target:  "apps/api",
+				Files:   map[string]string{"main.go": HashBytes([]byte("package main\n"))},
+			},
+			{
+				Overlay: "ci:github",
+				Target:  ".",
+				Files:   map[string]string{"Makefile": HashBytes([]byte("all:\n"))},
+			},
+			{
+				Overlay: "logging",
+				Files:   map[string]string{"Makefile": HashBytes([]byte("all:\n"))},
+			},
+		},
+	}
+
+	drift, err := CheckDrift(root, state)
+	if err != nil {
+		t.Fatalf("check drift: %v", err)
+	}
+
+	if len(drift) != 0 {
+		t.Fatalf("drift = %+v, want none", drift)
+	}
+}
+
+func TestCheckDriftReportsTargetPathsFromProjectRoot(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	writeDriftFile(t, root, "apps/api/main.go", "edited\n")
+
+	state := &State{
+		Applied: []AppliedOverlay{
+			{
+				Overlay: "database:postgres",
+				Target:  "apps/api",
+				Files:   map[string]string{"main.go": HashBytes([]byte("package main\n"))},
+			},
+		},
+	}
+
+	drift, err := CheckDrift(root, state)
+	if err != nil {
+		t.Fatalf("check drift: %v", err)
+	}
+
+	if len(drift) != 1 || drift[0].Path != "apps/api/main.go" {
+		t.Fatalf("drift = %+v, want apps/api/main.go", drift)
+	}
+}
+
+func TestCheckDriftComparesOnlyLastRecordedHash(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	writeDriftFile(t, root, "apps/api/Makefile", "final\n")
+	writeDriftFile(t, root, "apps/api/go.mod", "edited\n")
+
+	state := &State{
+		Applied: []AppliedOverlay{
+			{
+				Overlay: "database:postgres",
+				Target:  "apps/api",
+				Files: map[string]string{
+					"Makefile": HashBytes([]byte("intermediate\n")),
+					"go.mod":   HashBytes([]byte("first\n")),
+				},
+			},
+			{
+				Overlay: "auth:jwt",
+				Target:  "apps/api",
+				Files: map[string]string{
+					"Makefile": HashBytes([]byte("final\n")),
+					"go.mod":   HashBytes([]byte("second\n")),
+				},
+			},
+		},
+	}
+
+	drift, err := CheckDrift(root, state)
+	if err != nil {
+		t.Fatalf("check drift: %v", err)
+	}
+
+	if len(drift) != 1 || drift[0].Path != "apps/api/go.mod" {
+		t.Fatalf("drift = %+v, want only apps/api/go.mod once", drift)
+	}
+
+	if drift[0].Expected != HashBytes([]byte("second\n")) {
+		t.Fatalf("expected hash = %q, want the last recorded hash", drift[0].Expected)
+	}
+}
+
+func TestCheckDriftRejectsUnsafeTarget(t *testing.T) {
+	t.Parallel()
+
+	state := &State{
+		Applied: []AppliedOverlay{
+			{Overlay: "x", Target: "../outside", Files: map[string]string{"a": HashBytes(nil)}},
+		},
+	}
+
+	if _, err := CheckDrift(t.TempDir(), state); err == nil {
+		t.Fatal("check drift accepted a target outside the project")
+	}
+}
+
+func TestRehashResolvesPathsAgainstTarget(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	writeDriftFile(t, root, "apps/api/main.go", "current\n")
+
+	state := &State{
+		Applied: []AppliedOverlay{
+			{Overlay: "logging", Target: "apps/api", Files: map[string]string{"main.go": HashBytes([]byte("old\n"))}},
+		},
+	}
+
+	if err := Rehash(root, state); err != nil {
+		t.Fatalf("rehash: %v", err)
+	}
+
+	if got := state.Applied[0].Files["main.go"]; got != HashBytes([]byte("current\n")) {
+		t.Fatalf("hash = %q, want hash of the file under the target", got)
+	}
+}

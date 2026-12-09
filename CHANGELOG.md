@@ -6,6 +6,26 @@ semantic versioning with pre-1.0 releases using `v0.x.y`.
 
 ## [Unreleased]
 
+## [0.3.12] - 2026-12-09
+
+### Fixed
+
+- `smokeforge doctor` (and the drift guard in `add`/`remove`) resolves each
+  overlay's recorded files against its `.smokeforge.json` target, so workspace
+  and fullstack projects no longer report every `apps/*` file as drifted.
+  A file recorded by several overlays is compared once, against the last
+  recorded hash; earlier hashes describe content a later overlay rewrote.
+  `Rehash` resolves target paths the same way.
+
+### Added
+
+- Workspace roots (`workspace/monorepo`, `workspace/fullstack`,
+  `workspace/mobile`) receive `workspace_api`, `workspace_web`,
+  `workspace_desktop`, `workspace_android`, and `workspace_ios` template
+  variables holding the stack generated in each `apps/<lane>` (empty when not
+  selected). The registry uses them to render root CI jobs only for selected
+  targets instead of job-level `hashFiles()` conditions, which GitHub rejects.
+
 ## [0.3.11] - 2026-12-05
 
 ### Fixed

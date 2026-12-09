@@ -4,7 +4,7 @@ Manual release instructions for maintainers. Follow these steps when you want to
 publish a version. For background and rationale, see
 [docs/development/release.md](docs/development/release.md).
 
-**Current versions:** CLI `v0.3.11`, registry `v0.11.0`.
+**Current versions:** CLI `v0.3.12`, registry `v0.11.1`.
 
 **Current policy:** pre-1.0 releases use `v0.x.y`. Reserve `v1.0.0` until
 `install`, Homebrew, and final verification are complete.

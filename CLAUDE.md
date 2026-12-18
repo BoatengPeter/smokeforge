@@ -17,7 +17,7 @@ generated Next apps from the registry template, not this CLI repo.
 
 ## Project
 
-`smokeforge` — a Go 1.26.11+ CLI that scaffolds backend (Go/Rust/Python),
+`smokeforge` — a Go 1.26.12+ CLI that scaffolds backend (Go/Rust/Python),
 frontend (Next.js), mobile (SwiftUI/Compose), desktop (GPUI/EGUI), and
 fullstack projects from a versioned remote template registry with composable
 feature overlays.

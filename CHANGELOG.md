@@ -31,6 +31,11 @@ semantic versioning with pre-1.0 releases using `v0.x.y`.
   and a failed download mentions `--offline`.
 - Commands say when they are checking for the latest templates.
 
+### Security
+
+- Built with Go 1.26.12, which fixes three vulnerabilities in `net/http`
+  (GO-2026-7049, GO-2026-7051, GO-2026-7052).
+
 ### Added
 
 - `docs/production.md`: load balancers, backup keys, timeouts, and limits.

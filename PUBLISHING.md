@@ -17,7 +17,7 @@ pushed.
 ## 1. Prerequisites
 
 - Push access to `github.com/BoatengPeter/smokeforge`.
-- Go 1.26.11+ and git.
+- Go 1.26.12+ and git.
 - `gh` authenticated (`gh auth status`) with repository write access.
 - goreleaser v2 for local builds (`goreleaser --version`). Install from
   https://goreleaser.com/install/ or use the release workflow.

@@ -155,7 +155,7 @@ their git commit, so `commit` stays empty for remote registries; a local
 
 ## Only if you already have Go
 
-If you have Go 1.26.11+:
+If you have Go 1.26.12+:
 
 ```bash
 go install github.com/BoatengPeter/smokeforge/cmd/smokeforge@v0.3.13

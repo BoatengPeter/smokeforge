@@ -19,7 +19,7 @@ Items marked **deferred** are not yet shipped and require the decisions noted.
 
 | Component | Version | Notes |
 | --- | --- | --- |
-| Go | 1.26.11+ | Security-patched toolchain |
+| Go | 1.26.12+ | Security-patched toolchain |
 | Cobra | 1.10.2 | Command tree |
 | huh | 1.0.0 | Interactive wizard |
 | lipgloss | 1.1.0 | Terminal styling |
@@ -157,7 +157,7 @@ pagination, Docker, and CI overlays are wired.
 
 | Component | Version | Notes |
 | --- | --- | --- |
-| Go | 1.26.11 | Same toolchain baseline as the CLI |
+| Go | 1.26.12 | Same toolchain baseline as the CLI |
 | Gin | 1.12.0 | HTTP router and middleware |
 | OpenAPI | `oapi-codegen` 2.5.0 | Spec-first generated Gin server interfaces |
 | Swagger UI | `swaggest/swgui` 1.8.9 | Embedded UI served at `/docs` |

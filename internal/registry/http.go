@@ -89,7 +89,43 @@ func loadRemote(ctx context.Context, opts Options) (*Result, error) {
 		return nil, fmt.Errorf("%w: %w", ErrOffline, cacheErr)
 	}
 
-	return downloadResult(ctx, target)
+	if opts.OnDownload != nil {
+		opts.OnDownload()
+	}
+
+	if cacheErr == nil && unchanged(ctx, target) {
+		return cached, nil
+	}
+
+	result, err := downloadResult(ctx, target)
+	if err != nil && cacheErr == nil {
+		return nil, fmt.Errorf("%w (use --offline to continue with the cached %s)", err, cached.Tag)
+	}
+
+	return result, err
+}
+
+// unchanged reports whether the published checksum still matches the verified
+// archive in the cache, and if so restarts its freshness window. Any doubt means
+// a full download.
+func unchanged(ctx context.Context, target *remoteTarget) bool {
+	if !cacheVersionMatches(target.dir) {
+		return false
+	}
+
+	pinned, err := readPin(target.dir)
+	if err != nil {
+		return false
+	}
+
+	sum, tag, err := fetchReleaseChecksum(ctx, target.options)
+	if err != nil || sum != pinned.ArchiveSHA256 || tag != pinned.Tag {
+		return false
+	}
+
+	now := time.Now()
+
+	return os.Chtimes(filepath.Join(target.dir, "manifest.yaml"), now, now) == nil
 }
 
 // Refresh forces a fresh download of a remote registry and replaces its cache

@@ -19,10 +19,12 @@ type doctorCheck struct {
 }
 
 func newDoctorCmd(opts *options) *cobra.Command {
-	return &cobra.Command{
+	projectDir := "."
+
+	cmd := &cobra.Command{
 		Use:   "doctor",
 		Short: "Check the local environment and registry",
-		Long:  "Check Git, the registry cache, network access, and project drift. Run it from a generated project to include project checks.",
+		Long:  "Check Git, the registry cache, network access, and project drift. Run it from a generated project, or pass --project-dir, to include project checks.",
 		Example: `  smokeforge doctor
   smokeforge doctor --project-dir my-app`,
 
@@ -32,7 +34,7 @@ func newDoctorCmd(opts *options) *cobra.Command {
 				{name: "cache", checkErr: checkCache(opts.cacheDir)},
 				{name: "git", checkErr: checkGit()},
 			}
-			if projectCheck, ok := checkProject(); ok {
+			if projectCheck, ok := checkProject(projectDir, cmd.Flags().Changed("project-dir")); ok {
 				checks = append(checks, projectCheck)
 			}
 
@@ -50,6 +52,10 @@ func newDoctorCmd(opts *options) *cobra.Command {
 			return nil
 		},
 	}
+
+	cmd.Flags().StringVar(&projectDir, "project-dir", ".", "project directory")
+
+	return cmd
 }
 
 func checkRegistry(cmd *cobra.Command, opts *options) error {
@@ -109,9 +115,9 @@ func reportStatus(out io.Writer, check doctorCheck) error {
 	return writef(out, "%s: ok\n", check.name)
 }
 
-func checkProject() (doctorCheck, bool) {
-	root, err := project.FindRoot(".")
-	if errors.Is(err, project.ErrNotProject) {
+func checkProject(dir string, requested bool) (doctorCheck, bool) {
+	root, err := project.FindRoot(dir)
+	if errors.Is(err, project.ErrNotProject) && !requested {
 		return doctorCheck{}, false
 	}
 

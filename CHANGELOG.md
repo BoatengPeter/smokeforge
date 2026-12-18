@@ -6,6 +6,35 @@ semantic versioning with pre-1.0 releases using `v0.x.y`.
 
 ## [Unreleased]
 
+## [0.3.13] - 2026-12-18
+
+### Fixed
+
+- Answering **No**, or pressing Ctrl+C, at "Create this project?" created the
+  project anyway. It now creates nothing and says so.
+- The wizard showed a preset's features as unticked, failed with `duplicate
+  feature` when one was ticked, and kept features that were unticked. The list now
+  shows, and returns, exactly what is selected.
+- `smokeforge doctor --project-dir` works, as its help always said.
+- An unchanged `latest` registry is no longer downloaded again every 15 minutes;
+  its checksum is compared with the verified copy in the cache.
+
+### Changed
+
+- The wizard skips questions that flags already answered or that have one choice,
+  describes each project kind, and shows 14 features before scrolling.
+- Mistakes are caught where they are made: a folder that is already in use, and a
+  workspace without targets, no longer end the wizard after the last question.
+- `new` prints the commands that start an API and its database, and the summary
+  lists the features of fullstack and workspace projects.
+- An unknown feature suggests the closest one (`redis` leads to `cache:redis`),
+  and a failed download mentions `--offline`.
+- Commands say when they are checking for the latest templates.
+
+### Added
+
+- `docs/production.md`: load balancers, backup keys, timeouts, and limits.
+
 ## [0.3.12] - 2026-12-09
 
 ### Fixed

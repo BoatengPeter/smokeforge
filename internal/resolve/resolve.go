@@ -1103,7 +1103,7 @@ func routeCompositionFeatures(
 
 		feature, ok := findFeature(m, featureID)
 		if !ok {
-			return nil, nil, nil, nil, nil, fmt.Errorf("unknown feature %q", featureID)
+			return nil, nil, nil, nil, nil, unknownFeature(m, featureID)
 		}
 
 		apiOK := backend != nil && stackSupportsFeature(feature, variantID, *backend)
@@ -1445,6 +1445,32 @@ func selectFeatures(
 	return ordered, nil
 }
 
+// unknownFeature names the closest features, so "redis" leads to "cache:redis".
+func unknownFeature(m *manifest.Manifest, requested string) error {
+	wanted := strings.ToLower(requested)
+	similar := make([]string, 0)
+
+	for _, feature := range m.Features {
+		if strings.Contains(feature.ID, wanted) || strings.Contains(wanted, feature.ID) {
+			similar = append(similar, feature.ID)
+
+			continue
+		}
+
+		for _, variant := range feature.Variants {
+			if strings.Contains(variant.ID, wanted) {
+				similar = append(similar, feature.ID+":"+variant.ID)
+			}
+		}
+	}
+
+	if len(similar) == 0 || wanted == "" {
+		return fmt.Errorf("unknown feature %q; run `smokeforge list features` to see them", requested)
+	}
+
+	return fmt.Errorf("unknown feature %q; did you mean %s?", requested, strings.Join(similar, " or "))
+}
+
 func buildSelection(
 	m *manifest.Manifest,
 	stack manifest.Stack,
@@ -1457,7 +1483,7 @@ func buildSelection(
 
 	feature, ok := findFeature(m, featureID)
 	if !ok {
-		return nil, fmt.Errorf("unknown feature %q", featureID)
+		return nil, unknownFeature(m, featureID)
 	}
 
 	if err := ensureSupported(feature, stack); err != nil {

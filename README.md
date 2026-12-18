@@ -158,7 +158,7 @@ their git commit, so `commit` stays empty for remote registries; a local
 If you have Go 1.26.11+:
 
 ```bash
-go install github.com/BoatengPeter/smokeforge/cmd/smokeforge@v0.3.4
+go install github.com/BoatengPeter/smokeforge/cmd/smokeforge@v0.3.13
 smokeforge version
 ```
 
@@ -336,6 +336,17 @@ To run the full stack in containers:
 docker compose up --build
 ```
 
+## Before you go live
+
+> **Behind a load balancer or proxy, set `TRUSTED_PROXIES`.** Otherwise all
+> signed-out visitors share one rate limit.
+>
+> **With `backup:wal-g`, save the encryption key off the server.** Without it the
+> backups can never be read.
+
+Both are explained step by step in
+[Run a generated app in production](docs/production.md).
+
 ## Everyday commands
 
 ```bash
@@ -348,6 +359,9 @@ smokeforge add auth --project-dir my-app
 
 # Remove a feature (fails if another active feature needs it)
 smokeforge remove auth --project-dir my-app
+
+# Add encrypted point-in-time database backups to an API
+smokeforge add backup:wal-g --project-dir my-api
 
 # Check tooling, registry, and project drift
 smokeforge doctor --project-dir my-app
@@ -417,7 +431,8 @@ Restart your shell after installing completion.
 - **Safe by design** — templates are declarative data, downloads are
   checksum-verified, and secrets stay local in `.env`.
 - **Agent-ready** — generated apps include `AGENTS.md`, `CLAUDE.md`,
-  `CONTEXT.md`, and project-scoped skills.
+  `CONTEXT.md`, project-scoped skills, and a `FEATURES.md` and `CHANGELOG.md`
+  that agents keep current.
 
 ## Supported stacks
 
@@ -447,8 +462,9 @@ Restart your shell after installing completion.
 | `analytics` | `posthog` | Implemented; opt-in |
 | `docker` | — | Implemented |
 | `ci` | `github` | Implemented; frontend requires E2E |
-| `cache` | `redis` | Backend only, deferred |
-| `queue` | `rabbitmq` | Backend only, deferred |
+| `cache` | `redis` | Go and Rust APIs; also shares rate limits between instances |
+| `queue` | `rabbitmq` | Go and Rust APIs |
+| `backup` | `wal-g` | Go and Rust APIs; encrypted point-in-time PostgreSQL backups |
 | `totp` | — | Implemented for Go (`auth:jwt` required) |
 | `sync` | `library` | Go/Rust versioned API + desktop offline outbox; fullstack desktop default |
 

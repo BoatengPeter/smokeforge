@@ -232,12 +232,13 @@ Every generated Go app receives:
 
 | Overlay | Status | Notes |
 | --- | --- | --- |
-| `database:postgres` | Implemented | pgx pool, embedded goose migrator, readiness |
+| `database:postgres` | Implemented | pgx pool, statement and lock timeouts, goose migrator safe for several replicas, readiness |
 | `auth:jwt` | Implemented | Users, HS256, rotating refresh, Google OAuth, SMTP/local email |
 | `totp` | Implemented | Enrollment, recovery codes, second-factor login |
 | `docker` | Implemented | Multi-stage, non-root, health check |
 | `ci:github` | Implemented | Format, vet, lint, tests, race, build, govulncheck |
-| `cache:redis` | Implemented | Fail-open cache, TTLs, miniredis tests |
+| `cache:redis` | Implemented | Fail-open cache, TTLs, rate limits shared between instances |
+| `backup:wal-g` | Implemented | Encrypted point-in-time PostgreSQL backups and a tested restore runbook |
 | `queue:rabbitmq` | Implemented | Worker pool, quorum queues, retries, DLQ, scheduler |
 | `scheduler:leader` | Implemented | Redis lease with renewal and failover |
 | `dedupe:redis` | Implemented | Success markers with fail-closed checks |

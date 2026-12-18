@@ -7,6 +7,7 @@ import (
 	"io"
 
 	"github.com/BoatengPeter/smokeforge/internal/registry"
+	"github.com/BoatengPeter/smokeforge/internal/tui"
 	"github.com/BoatengPeter/smokeforge/internal/version"
 	"github.com/spf13/cobra"
 )
@@ -91,7 +92,12 @@ Documentation: https://github.com/BoatengPeter/smokeforge`,
 }
 
 func loadRegistry(ctx context.Context, opts *options) (*registry.Result, error) {
-	return registry.Load(ctx, opts.registryOptions(opts.registry, opts.tag))
+	options := opts.registryOptions(opts.registry, opts.tag)
+	options.OnDownload = func() {
+		_ = writef(opts.errOut, "%s\n", tui.Muted("Checking for the latest templates…"))
+	}
+
+	return registry.Load(ctx, options)
 }
 
 func writef(out io.Writer, format string, args ...any) error {

@@ -1,7 +1,7 @@
 # Release guide
 
-**Status:** CLI and registry releases are active. Current CLI is `v0.3.4`;
-current registry is `v0.9.3`. The Homebrew tap and `v1.0.0` remain pending.
+**Status:** CLI and registry releases are active. Current CLI is `v0.3.13`;
+current registry is `v0.12.0`. The Homebrew tap and `v1.0.0` remain pending.
 
 ## Versioning policy
 

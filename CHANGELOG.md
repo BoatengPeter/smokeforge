@@ -27,6 +27,8 @@ semantic versioning with pre-1.0 releases using `v0.x.y`.
   workspace without targets, no longer end the wizard after the last question.
 - `new` prints the commands that start an API and its database, and the summary
   lists the features of fullstack and workspace projects.
+- A mistyped `--preset` is named, with the valid ones, instead of `kind is
+  required`; `--stack` alone is enough to know the kind.
 - An unknown feature suggests the closest one (`redis` leads to `cache:redis`),
   and a failed download mentions `--offline`.
 - Commands say when they are checking for the latest templates.

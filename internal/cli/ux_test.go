@@ -42,3 +42,19 @@ func TestDoctorProjectDir(t *testing.T) {
 		t.Fatalf("error = %v, want the requested project to be checked", err)
 	}
 }
+
+func TestNewFlagMistakes(t *testing.T) {
+	t.Parallel()
+
+	registryDir := writeGenerationRegistry(t)
+
+	_, err := runCommand(t, "new", filepath.Join(t.TempDir(), "app"), "--registry", registryDir, "--preset", "fulstack", "--no-input")
+	if err == nil || !strings.Contains(err.Error(), `unknown preset "fulstack"`) || !strings.Contains(err.Error(), "logging-only") {
+		t.Fatalf("error = %v, want the typo and the available presets", err)
+	}
+
+	out, err := runCommand(t, "new", filepath.Join(t.TempDir(), "app"), "--registry", registryDir, "--stack", "test/plain", "--no-input", "--dry-run")
+	if err != nil {
+		t.Fatalf("a stack belongs to one kind, so --kind is not needed: %v\n%s", err, out)
+	}
+}

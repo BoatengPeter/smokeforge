@@ -269,6 +269,11 @@ func collectSelection(
 		selection.Name = defaultProjectName(dir)
 	}
 
+	if err := unknownPresetError(selection, registryResult.Manifest); err != nil {
+		return resolve.Selection{}, err
+	}
+
+	selection = inferKindFromStack(selection, registryResult.Manifest)
 	selection = inferFromPreset(selection, registryResult.Manifest)
 
 	if isInteractive(cmd, newOpts) {

@@ -316,6 +316,12 @@ func validateRequest(ctx context.Context, req Request) error {
 	return nil
 }
 
+// CheckTarget reports whether a project can be created at target, so callers can
+// fail before asking questions.
+func CheckTarget(target string) error {
+	return ensureTargetAvailable(target)
+}
+
 func ensureTargetAvailable(target string) error {
 	info, err := os.Stat(target)
 	if errors.Is(err, os.ErrNotExist) {
@@ -336,7 +342,7 @@ func ensureTargetAvailable(target string) error {
 	}
 
 	if len(entries) > 0 {
-		return fmt.Errorf("target %q is not empty", target)
+		return fmt.Errorf("target %q is not empty; choose another directory", target)
 	}
 
 	return nil

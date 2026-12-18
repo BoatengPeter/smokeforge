@@ -144,7 +144,6 @@ func TestWorkspaceWizardResultUsesTargetsWithoutStack(t *testing.T) {
 		"go/api",
 		"",
 		"Acme Workspace",
-		"",
 		nil,
 		nil,
 	)
@@ -164,8 +163,8 @@ func TestWorkspaceWizardResultUsesTargetsWithoutStack(t *testing.T) {
 		t.Fatalf("mobiles = %v", result.Mobiles)
 	}
 
-	if result.Preset != "workspace-api" {
-		t.Fatalf("preset = %q, want workspace-api", result.Preset)
+	if result.Preset != "" || len(result.Features) != 0 {
+		t.Fatalf("result = %+v; unticking every feature must not bring a preset back", result)
 	}
 }
 
@@ -173,7 +172,7 @@ func TestWorkspaceWizardRejectsNoTargets(t *testing.T) {
 	t.Parallel()
 
 	wizard := &Wizard{Manifest: workspaceWizardManifest()}
-	if _, err := wizard.workspaceResult(nil, "", "", "Acme", "", nil, nil); err == nil {
+	if _, err := wizard.workspaceResult(nil, "", "", "Acme", nil, nil); err == nil {
 		t.Fatal("expected an empty workspace target error")
 	}
 }

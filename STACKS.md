@@ -19,7 +19,7 @@ Items marked **deferred** are not yet shipped and require the decisions noted.
 
 | Component | Version | Notes |
 | --- | --- | --- |
-| Go | 1.26.11+ | Security-patched toolchain |
+| Go | 1.26.12+ | Security-patched toolchain |
 | Cobra | 1.10.2 | Command tree |
 | huh | 1.0.0 | Interactive wizard |
 | lipgloss | 1.1.0 | Terminal styling |
@@ -157,7 +157,7 @@ pagination, Docker, and CI overlays are wired.
 
 | Component | Version | Notes |
 | --- | --- | --- |
-| Go | 1.26.11 | Same toolchain baseline as the CLI |
+| Go | 1.26.12 | Same toolchain baseline as the CLI |
 | Gin | 1.12.0 | HTTP router and middleware |
 | OpenAPI | `oapi-codegen` 2.5.0 | Spec-first generated Gin server interfaces |
 | Swagger UI | `swaggest/swgui` 1.8.9 | Embedded UI served at `/docs` |
@@ -232,12 +232,13 @@ Every generated Go app receives:
 
 | Overlay | Status | Notes |
 | --- | --- | --- |
-| `database:postgres` | Implemented | pgx pool, embedded goose migrator, readiness |
+| `database:postgres` | Implemented | pgx pool, statement and lock timeouts, goose migrator safe for several replicas, readiness |
 | `auth:jwt` | Implemented | Users, HS256, rotating refresh, Google OAuth, SMTP/local email |
 | `totp` | Implemented | Enrollment, recovery codes, second-factor login |
 | `docker` | Implemented | Multi-stage, non-root, health check |
 | `ci:github` | Implemented | Format, vet, lint, tests, race, build, govulncheck |
-| `cache:redis` | Implemented | Fail-open cache, TTLs, miniredis tests |
+| `cache:redis` | Implemented | Fail-open cache, TTLs, rate limits shared between instances |
+| `backup:wal-g` | Implemented | Encrypted point-in-time PostgreSQL backups and a tested restore runbook |
 | `queue:rabbitmq` | Implemented | Worker pool, quorum queues, retries, DLQ, scheduler |
 | `scheduler:leader` | Implemented | Redis lease with renewal and failover |
 | `dedupe:redis` | Implemented | Success markers with fail-closed checks |

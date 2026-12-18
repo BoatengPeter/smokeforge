@@ -57,6 +57,35 @@ func inferFromPreset(selection resolve.Selection, m *manifest.Manifest) resolve.
 	return selection
 }
 
+// inferKindFromStack fills --kind from --stack, which belongs to exactly one kind.
+func inferKindFromStack(selection resolve.Selection, m *manifest.Manifest) resolve.Selection {
+	if strings.TrimSpace(selection.Kind) != "" {
+		return selection
+	}
+
+	for _, stack := range m.Stacks {
+		if stack.ID == selection.Stack && usesStackFlag(stack.Kind) {
+			selection.Kind = stack.Kind
+		}
+	}
+
+	return selection
+}
+
+// unknownPresetError names a mistyped --preset before anything else is asked.
+func unknownPresetError(selection resolve.Selection, m *manifest.Manifest) error {
+	if strings.TrimSpace(selection.Preset) == "" || m.FindPreset(selection.Preset) != nil {
+		return nil
+	}
+
+	ids := make([]string, 0, len(m.Presets))
+	for _, preset := range m.Presets {
+		ids = append(ids, preset.ID)
+	}
+
+	return fmt.Errorf("unknown preset %q (use one of: %s)", selection.Preset, strings.Join(ids, ", "))
+}
+
 // presetAmbiguityError explains which flag a non-interactive run still needs
 // when --preset alone cannot determine the kind or stack.
 func presetAmbiguityError(selection resolve.Selection, m *manifest.Manifest) error {

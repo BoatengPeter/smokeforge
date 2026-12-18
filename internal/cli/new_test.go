@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -8,6 +9,7 @@ import (
 
 	"github.com/BoatengPeter/smokeforge/internal/manifest"
 	"github.com/BoatengPeter/smokeforge/internal/resolve"
+	"github.com/charmbracelet/huh"
 )
 
 const newManifestYAML = `schemaVersion: 1
@@ -883,5 +885,26 @@ func TestNewRejectsUnsafeProjectName(t *testing.T) {
 
 	if _, statErr := os.Stat(target); !os.IsNotExist(statErr) {
 		t.Fatalf("target should not be created, stat err = %v", statErr)
+	}
+}
+
+func TestDeclinedConfirmationCreatesNothing(t *testing.T) {
+	t.Parallel()
+
+	for name, confirm := range map[string]func() (bool, error){
+		"no":     func() (bool, error) { return false, nil },
+		"ctrl+c": func() (bool, error) { return false, huh.ErrUserAborted },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			if err := confirmationError(confirm()); !errors.Is(err, errProjectAborted) {
+				t.Fatalf("error = %v, want the abort error", err)
+			}
+		})
+	}
+
+	if err := confirmationError(true, nil); err != nil {
+		t.Fatalf("confirmed: %v", err)
 	}
 }

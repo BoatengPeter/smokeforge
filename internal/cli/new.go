@@ -1,11 +1,14 @@
 package cli
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -127,6 +130,12 @@ type newExecution struct {
 }
 
 func runNew(cmd *cobra.Command, opts *options, newOpts *newOptions, dir string) error {
+	if dir != "" {
+		if err := engine.CheckTarget(dir); err != nil {
+			return err
+		}
+	}
+
 	registryResult, err := loadRegistry(cmd.Context(), opts)
 	if err != nil {
 		return err
@@ -151,7 +160,7 @@ func runNew(cmd *cobra.Command, opts *options, newOpts *newOptions, dir string) 
 	}
 
 	if err := confirmIfInteractive(cmd, opts, newOpts); err != nil {
-		return err
+		return handleAbort(opts.out, err)
 	}
 
 	execution := newExecution{
@@ -168,7 +177,7 @@ func runNew(cmd *cobra.Command, opts *options, newOpts *newOptions, dir string) 
 
 func handleAbort(out io.Writer, err error) error {
 	if errors.Is(err, errProjectAborted) {
-		return writef(out, "%s\n", tui.Muted("Aborted."))
+		return writef(out, "%s\n", tui.Muted("Aborted. Nothing was created."))
 	}
 
 	return err
@@ -185,20 +194,17 @@ func confirmIfInteractive(cmd *cobra.Command, opts *options, newOpts *newOptions
 		return nil
 	}
 
-	confirmed, err := confirmGeneration(cmd, opts)
-	if err != nil {
-		if errors.Is(err, huh.ErrUserAborted) {
-			return writef(opts.out, "%s\n", tui.Muted("Aborted."))
-		}
+	return confirmationError(confirmGeneration(cmd, opts))
+}
 
-		return err
+// confirmationError turns a declined or cancelled confirmation into an abort, so
+// nothing is created.
+func confirmationError(confirmed bool, err error) error {
+	if errors.Is(err, huh.ErrUserAborted) || (err == nil && !confirmed) {
+		return errProjectAborted
 	}
 
-	if !confirmed {
-		return writef(opts.out, "%s\n", tui.Muted("Aborted."))
-	}
-
-	return nil
+	return err
 }
 
 func (e newExecution) generate() error {
@@ -263,10 +269,15 @@ func collectSelection(
 		selection.Name = defaultProjectName(dir)
 	}
 
+	if err := unknownPresetError(selection, registryResult.Manifest); err != nil {
+		return resolve.Selection{}, err
+	}
+
+	selection = inferKindFromStack(selection, registryResult.Manifest)
 	selection = inferFromPreset(selection, registryResult.Manifest)
 
 	if isInteractive(cmd, newOpts) {
-		wizardSelection, err := runWizard(cmd, opts, registryResult, selection)
+		wizardSelection, err := runWizard(cmd, opts, registryResult, selection, dir, newOpts.name != "")
 		if err != nil {
 			return resolve.Selection{}, err
 		}
@@ -353,8 +364,18 @@ func runWizard(
 	opts *options,
 	registryResult *registry.Result,
 	selection resolve.Selection,
+	dir string,
+	nameGiven bool,
 ) (resolve.Selection, error) {
 	wizard := &tui.Wizard{
+		NameGiven: nameGiven,
+		CheckName: func(name string) error {
+			if dir != "" {
+				return nil
+			}
+
+			return engine.CheckTarget(render.Slug(name))
+		},
 		Manifest:    registryResult.Manifest,
 		RegistryDir: registryResult.Dir,
 		In:          cmd.InOrStdin(),
@@ -449,31 +470,39 @@ func parseVariables(values []string) (map[string]string, error) {
 	return variables, nil
 }
 
+func featureSummary(targets ...resolve.TargetPlan) string {
+	features := make([]string, 0)
+
+	for _, target := range targets {
+		for _, overlay := range target.Overlays {
+			feature := overlay.FeatureID
+			if overlay.VariantID != "" {
+				feature += ":" + overlay.VariantID
+			}
+
+			if !slices.Contains(features, feature) {
+				features = append(features, feature)
+			}
+		}
+	}
+
+	if len(features) == 0 {
+		return "none"
+	}
+
+	return strings.Join(features, ", ")
+}
+
 func summaryLines(plan *resolve.Plan, dir, registryTag string) []string {
 	if plan.Root != nil {
 		return fullstackSummaryLines(plan, dir, registryTag)
-	}
-
-	features := make([]string, 0, len(plan.Target.Overlays))
-	for _, overlay := range plan.Target.Overlays {
-		feature := overlay.FeatureID
-		if overlay.VariantID != "" {
-			feature += ":" + overlay.VariantID
-		}
-
-		features = append(features, feature)
-	}
-
-	featureSummary := "none"
-	if len(features) > 0 {
-		featureSummary = strings.Join(features, ", ")
 	}
 
 	return []string{
 		tui.Field("Name", plan.Name),
 		tui.Field("Kind", plan.Kind),
 		tui.Field("Stack", plan.Target.Stack.Name+" ("+plan.Target.Stack.ID+")"),
-		tui.Field("Features", featureSummary),
+		tui.Field("Features", featureSummary(plan.Target)),
 		tui.Field("Target", dir),
 		tui.Field("Registry", registryTag),
 	}
@@ -496,6 +525,7 @@ func fullstackSummaryLines(plan *resolve.Plan, dir, registryTag string) []string
 
 	return append(lines,
 		tui.Field("Targets", strings.Join(targets, ", ")),
+		tui.Field("Features", featureSummary(append(slices.Clone(plan.Targets), *plan.Root)...)),
 		tui.Field("Target", dir),
 		tui.Field("Registry", registryTag),
 	)
@@ -565,7 +595,7 @@ func nextStepLines(plan *resolve.Plan, path string, dockerInstalled bool) []stri
 	}
 
 	if plan.Root != nil {
-		return workspaceNextSteps(plan, lines)
+		return workspaceNextSteps(plan, lines, dockerInstalled)
 	}
 
 	if plan.Target.Stack.Kind == "mobile" {
@@ -589,7 +619,16 @@ func nextStepLines(plan *resolve.Plan, path string, dockerInstalled bool) []stri
 	}
 
 	if plan.Target.Stack.ID != "next" {
-		return append(lines, "  See README.md for project commands.")
+		lines = append(lines, "  make install")
+		lines = append(lines, databaseNextSteps(hasFeature(plan, "database"), "make ", dockerInstalled)...)
+
+		lines = append(lines, "  make run            # http://localhost:"+cmp.Or(plan.Target.Variables["http_port"], "8080")+"/docs")
+
+		if _, err := os.Stat(filepath.Join(path, "docs", "DEPLOYMENT.md")); err == nil {
+			lines = append(lines, "", "  Before production, read docs/DEPLOYMENT.md")
+		}
+
+		return lines
 	}
 
 	packageManager := plan.Target.Variables["package_manager"]
@@ -602,31 +641,39 @@ func nextStepLines(plan *resolve.Plan, path string, dockerInstalled bool) []stri
 		"  make install        # or: "+packageInstallCommand(packageManager),
 	)
 
-	if hasFeature(plan, "database") {
-		if dockerInstalled {
-			lines = append(
-				lines,
-				"  make db-up          # start Postgres with Docker",
-				"  make db-migrate     # create the database schema",
-			)
-		} else {
-			lines = append(
-				lines,
-				"  # Docker is not installed: https://docs.docker.com/get-docker/",
-				"  # Install it, then run: make db-up",
-				"  # Or point DATABASE_URL in .env at an existing Postgres and run:",
-				"  make db-migrate",
-			)
-		}
-	}
+	lines = append(lines, databaseNextSteps(hasFeature(plan, "database"), "make ", dockerInstalled)...)
 
 	return append(lines, "  make dev")
 }
 
-func workspaceNextSteps(plan *resolve.Plan, lines []string) []string {
+// databaseNextSteps lists how to start and migrate the database with the given
+// make command prefix.
+func databaseNextSteps(needed bool, command string, dockerInstalled bool) []string {
+	if !needed {
+		return nil
+	}
+
+	if dockerInstalled {
+		return []string{
+			"  " + command + "db-up          # start Postgres with Docker",
+			"  " + command + "db-migrate     # create the database schema",
+		}
+	}
+
+	return []string{
+		"  # Docker is not installed: https://docs.docker.com/get-docker/",
+		"  # Install it, then run: " + command + "db-up",
+		"  # Or point DATABASE_URL in .env at an existing Postgres and run:",
+		"  " + command + "db-migrate",
+	}
+}
+
+func workspaceNextSteps(plan *resolve.Plan, lines []string, dockerInstalled bool) []string {
 	lines = append(lines, "  make install")
 
 	if plan.API != nil {
+		database := targetHasFeature(plan.API, "database")
+		lines = append(lines, databaseNextSteps(database, "make -C apps/api ", dockerInstalled)...)
 		lines = append(lines, "  make api-dev        # API")
 	}
 
@@ -711,6 +758,12 @@ func targetByPath(plan *resolve.Plan, targetPath string) *resolve.TargetPlan {
 	}
 
 	return nil
+}
+
+func targetHasFeature(target *resolve.TargetPlan, featureID string) bool {
+	return slices.ContainsFunc(target.Overlays, func(overlay resolve.OverlayPlan) bool {
+		return overlay.FeatureID == featureID
+	})
 }
 
 func hasFeature(plan *resolve.Plan, featureID string) bool {

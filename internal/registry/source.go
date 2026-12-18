@@ -29,6 +29,8 @@ type Options struct {
 	// registry's minCliVersion. Empty or non-semver (development) versions
 	// skip the check.
 	CLIVersion string
+	// OnDownload is called before Load goes to the network.
+	OnDownload func()
 }
 
 // Result is a validated registry manifest together with its origin.

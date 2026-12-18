@@ -12,7 +12,7 @@ Docker, CI) as declarative overlays.
 
 - **Module:** `github.com/BoatengPeter/smokeforge`
 - **Binary:** `smokeforge`
-- **Language:** Go 1.26.11+
+- **Language:** Go 1.26.12+
 - **Template registry:** separate repo,
   `github.com/BoatengPeter/smokeforge-registry`
 - **Status:** M1, M2, the M4 lifecycle, and M5 release engineering are complete. M3 has the Next.js template, the Go/Gin backend, the Rust/Axum backend, the Android Compose and iOS SwiftUI bases, and the desktop bases; Python remains pending.

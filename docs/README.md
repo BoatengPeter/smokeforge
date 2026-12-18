@@ -19,13 +19,15 @@ New to the project? Read in this order:
 9. [Testing](development/testing.md) — verification strategy.
 10. [Release guide](development/release.md) — versioning and publishing.
 11. [Security](development/security.md) — threat model and controls.
-12. [Cross-platform compatibility](development/cross-platform.md) — supported matrix and rules.
+12. [Run a generated app in production](production.md) — load balancers, backups, and limits.
+13. [Cross-platform compatibility](development/cross-platform.md) — supported matrix and rules.
 
 ## Structure
 
 ```text
 docs/
   README.md                        this index
+  production.md                    what to set before a generated app goes live
   architecture.md                  visual architecture with Mermaid diagrams
   architecture/
     overview.md                    components, boundaries, generation pipeline

@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -18,6 +19,9 @@ import (
 const (
 	fullstackKind = "fullstack"
 	workspaceKind = "workspace"
+
+	// visibleFeatures is how many feature rows show before the list scrolls.
+	visibleFeatures = 14
 )
 
 // WizardResult holds the choices collected by the interactive wizard.
@@ -41,6 +45,14 @@ type Wizard struct {
 	In          io.Reader
 	Out         io.Writer
 	Result      WizardResult
+	// NameGiven skips the project name question.
+	NameGiven bool
+	// CheckName rejects a valid name that cannot be used, such as one whose
+	// folder already exists.
+	CheckName func(name string) error
+
+	loadVariables func() (map[string][]wizardVariable, error)
+	runForm       func(ctx context.Context, form *huh.Form) error
 }
 
 type wizardVariable struct {
@@ -52,167 +64,302 @@ type wizardVariable struct {
 	value        *string
 }
 
+// choices holds one independent answer per question variant. Every kind has its
+// own stack list, and every kind, stack, and preset has its own feature list, so
+// going back and changing an earlier answer never mixes selections.
+type choices struct {
+	kind     string
+	stacks   map[string]*string
+	presets  map[string]*string
+	features map[string]*[]string
+}
+
+func (c *choices) stack() string {
+	if stack := c.stacks[c.kind]; stack != nil {
+		return *stack
+	}
+
+	return ""
+}
+
+func (c *choices) preset() string {
+	if preset := c.presets[c.kind+"|"+c.stack()]; preset != nil {
+		return *preset
+	}
+
+	return ""
+}
+
+func (c *choices) selected() *[]string {
+	return c.features[c.featureKey()]
+}
+
+func (c *choices) featureKey() string {
+	return c.kind + "|" + c.stack() + "|" + c.preset()
+}
+
+func (c *choices) has(feature string) bool {
+	features := c.selected()
+
+	return features != nil && slices.Contains(*features, feature)
+}
+
 // Run executes the interactive wizard. It aborts cleanly when the user cancels.
-//
-//nolint:gocyclo // The wizard branches between single-stack, fullstack, and workspace flows.
 func (w *Wizard) Run(ctx context.Context) error {
 	kinds := availableKinds(w.Manifest)
 	if len(kinds) == 0 {
 		return errors.New("wizard: the registry has no selectable kinds")
 	}
 
-	kind := w.Result.Kind
-	if !slices.Contains(kinds, kind) {
-		kind = kinds[0]
-	}
-
-	initialStack := w.Result.Stack
-	if kind == fullstackKind && w.Result.Backend != "" {
-		initialStack = w.Result.Backend
-	}
-
-	selectedStackID := initialStackID(w.Manifest, kind, initialStack)
-	workspaceTargets := defaultWorkspaceTargets(w.Manifest, w.Result)
-	workspaceAPIStackID := defaultWorkspaceStackID(stacksForKind(w.Manifest, "backend"), w.Result.Backend)
-	workspaceDesktopStackID := defaultWorkspaceStackID(stacksForKind(w.Manifest, "desktop"), w.Result.Desktop)
+	answers := w.newChoices(kinds)
+	targets := defaultWorkspaceTargets(w.Manifest, w.Result)
+	desktopStackID := defaultWorkspaceStackID(stacksForKind(w.Manifest, "desktop"), w.Result.Desktop)
 	name := w.Result.Name
-	presetID := initialPresetID(w.Manifest, kind, w.Result.Preset)
-	explicitFeatures := len(w.Result.Features) > 0
-	features := slices.Clone(w.Result.Features)
+	mediaProvider := currentVariant(w.Result.Features, "media-provider")
+	compression := slices.Contains(w.Result.Features, "compression:gzip")
 
-	if !explicitFeatures {
-		features = presetFeatures(w.Manifest, presetID)
-	}
-
-	lastPresetID := presetID
-	mediaProvider := currentVariant(features, "media-provider")
-	compressionEnabled := slices.Contains(features, "compression:gzip")
-
-	variableValues, err := loadWizardVariables(w.RegistryDir, w.Manifest, w.Result.Variables)
+	variableValues, err := w.variables()
 	if err != nil {
 		return err
 	}
 
-	groups := w.basicGroups(kinds, &kind, &selectedStackID, &name)
-	groups = append(groups, w.workspaceGroups(&kind, &workspaceTargets, &workspaceAPIStackID, &workspaceDesktopStackID, &features, variableValues)...)
-	groups = append(groups, w.presetGroup(&kind, &selectedStackID, &presetID, &features, &lastPresetID, explicitFeatures))
-	groups = append(groups, w.featureGroup(&kind, &selectedStackID, &features))
-	groups = append(groups, w.mediaProviderGroup(&kind, &selectedStackID, &features, &mediaProvider))
-	groups = append(groups, w.compressionGroup(&kind, &features, &compressionEnabled))
-	groups = append(groups, w.variableGroups(&kind, selectableStacks(w.Manifest, kinds), variableValues, &selectedStackID)...)
+	groups := []*huh.Group{w.kindGroup(kinds, answers)}
+	groups = append(groups, w.stackGroups(kinds, answers)...)
+	groups = append(groups, w.nameGroup(&name))
+	groups = append(groups, w.workspaceGroups(answers, &targets, &desktopStackID, variableValues)...)
+	groups = append(groups, w.presetGroups(kinds, answers)...)
+	groups = append(groups, w.featureGroups(kinds, answers, &targets)...)
+	groups = append(groups, w.mediaProviderGroups(answers, &mediaProvider)...)
+	groups = append(groups, w.compressionGroup(answers, &compression))
+	groups = append(groups, w.variableGroups(answers, selectableStacks(w.Manifest, kinds), variableValues)...)
 
-	form := newForm(w, groups...)
-	if err := form.RunWithContext(ctx); err != nil {
+	if err := w.run(ctx, newForm(w, groups...)); err != nil {
 		return fmt.Errorf("wizard: %w", err)
 	}
 
-	if kind == workspaceKind {
-		workspacePreset := presetID
-		workspaceFeatures := features
-
-		if !slices.Contains(workspaceTargets, "api") && len(w.Result.Features) == 0 {
-			workspacePreset = ""
-			workspaceFeatures = nil
-		}
-
-		result, err := w.workspaceResult(
-			workspaceTargets,
-			workspaceAPIStackID,
-			workspaceDesktopStackID,
-			strings.TrimSpace(name),
-			workspacePreset,
-			workspaceFeatures,
-			variableValues,
-		)
-		if err != nil {
-			return err
-		}
-
-		w.Result = result
-
-		return nil
+	features := make([]string, 0)
+	if selected := answers.selected(); selected != nil {
+		features = slices.Clone(*selected)
 	}
 
-	stack, ok := findStackByID(w.Manifest, selectedStackID)
+	if answers.kind == workspaceKind {
+		if !slices.Contains(targets, "api") {
+			features = slices.Clone(w.Result.Features)
+		}
+
+		w.Result, err = w.workspaceResult(targets, answers.stack(), desktopStackID, strings.TrimSpace(name), features, variableValues)
+
+		return err
+	}
+
+	stack, ok := findStackByID(w.Manifest, answers.stack())
 	if !ok {
-		return fmt.Errorf("wizard: unknown stack %q", selectedStackID)
+		return fmt.Errorf("wizard: unknown stack %q", answers.stack())
 	}
 
-	features = filterFeatureValues(features, wizardFeatureOptions(w.Manifest, kind, stack))
 	if err := validateFeatureVariants(features); err != nil {
 		return err
 	}
 
 	features = syncMediaProvider(w.Manifest, stack, features, mediaProvider)
-	features = syncCompression(stack, features, compressionEnabled)
+	features = syncCompression(stack, features, compression)
+	w.Result = w.singleResult(answers.kind, stack.ID, strings.TrimSpace(name), features, variableValues[stack.ID])
 
-	variables := make(map[string]string, len(variableValues[selectedStackID]))
-	for _, variable := range variableValues[selectedStackID] {
+	return nil
+}
+
+// singleResult leaves Preset empty: the ticked features are the whole choice, and
+// a preset would add back what the user removed.
+func (w *Wizard) singleResult(kind, stackID, name string, features []string, values []wizardVariable) WizardResult {
+	variables := make(map[string]string, len(values))
+	for _, variable := range values {
 		variables[variable.name] = strings.TrimSpace(*variable.value)
 	}
 
-	result := WizardResult{
-		Kind:      kind,
-		Stack:     selectedStackID,
-		Name:      strings.TrimSpace(name),
-		Preset:    presetID,
-		Features:  features,
-		Variables: variables,
-	}
+	result := WizardResult{Kind: kind, Stack: stackID, Name: name, Features: features, Variables: variables}
 
 	if kind == fullstackKind {
-		frontend := w.Result.Frontend
-		if frontend == "" {
-			frontend = "next"
-		}
-
-		result.Backend = selectedStackID
-		result.Frontend = frontend
+		result.Backend = stackID
+		result.Frontend = cmp.Or(w.Result.Frontend, "next")
 		result.Desktop = w.Result.Desktop
 		result.Mobiles = append([]string{}, w.Result.Mobiles...)
 		result.Stack = ""
 	}
 
-	w.Result = result
-
-	return nil
+	return result
 }
 
-func (w *Wizard) basicGroups(
-	kinds []string,
-	kind, selectedStackID, name *string,
-) []*huh.Group {
-	return []*huh.Group{
-		huh.NewGroup(
-			huh.NewSelect[string]().
-				Title("What kind of project is this?").
-				Options(kindOptions(kinds)...).
-				Value(kind),
-		),
-		huh.NewGroup(
-			huh.NewSelect[string]().
-				Title("Which stack should it use?").
-				OptionsFunc(func() []huh.Option[string] {
-					stacks := wizardStacksForKind(w.Manifest, *kind)
-					if !stackIDIn(*selectedStackID, stacks) {
-						*selectedStackID = stacks[0].ID
-					}
-
-					return stackOptions(stacks)
-				}, kind).
-				Value(selectedStackID),
-		).WithHideFunc(func() bool {
-			return *kind == workspaceKind
-		}),
-		huh.NewGroup(
-			huh.NewInput().
-				Title("Project name").
-				Placeholder("Acme App").
-				Value(name).
-				Validate(resolve.ValidateProjectName).
-				WithWidth(60),
-		),
+func (w *Wizard) variables() (map[string][]wizardVariable, error) {
+	if w.loadVariables != nil {
+		return w.loadVariables()
 	}
+
+	return loadWizardVariables(w.RegistryDir, w.Manifest, w.Result.Variables)
+}
+
+func (w *Wizard) run(ctx context.Context, form *huh.Form) error {
+	if w.runForm != nil {
+		return w.runForm(ctx, form)
+	}
+
+	return form.RunWithContext(ctx)
+}
+
+func (w *Wizard) newChoices(kinds []string) *choices {
+	answers := &choices{
+		kind:     kinds[0],
+		stacks:   make(map[string]*string),
+		presets:  make(map[string]*string),
+		features: make(map[string]*[]string),
+	}
+
+	if slices.Contains(kinds, w.Result.Kind) {
+		answers.kind = w.Result.Kind
+	}
+
+	for _, kind := range kinds {
+		stacks := wizardStacksForKind(w.Manifest, kind)
+
+		preferred := w.Result.Stack
+		if kind == fullstackKind || kind == workspaceKind {
+			preferred = cmp.Or(w.Result.Backend, preferred)
+		}
+
+		selected := ""
+		if len(stacks) > 0 {
+			selected = stacks[0].ID
+		}
+
+		if stackIDIn(preferred, stacks) {
+			selected = preferred
+		}
+
+		answers.stacks[kind] = &selected
+
+		for _, stack := range stacks {
+			w.addFeatureChoices(answers, kind, stack)
+		}
+	}
+
+	return answers
+}
+
+func (w *Wizard) addFeatureChoices(answers *choices, kind string, stack manifest.Stack) {
+	presets := presetsForStack(w.Manifest, kind, stack)
+
+	preset := defaultPresetIDForStack(w.Manifest, kind, stack)
+	if presetIDIn(w.Result.Preset, presets) {
+		preset = w.Result.Preset
+	}
+
+	answers.presets[kind+"|"+stack.ID] = &preset
+	options := wizardFeatureOptions(w.Manifest, kind, stack)
+
+	for _, id := range append(presetIDs(presets), "") {
+		values := presetFeatures(w.Manifest, id)
+		if len(w.Result.Features) > 0 {
+			values = normalizeFeatures(w.Manifest, w.Result.Features)
+		}
+
+		values = filterFeatureValues(values, options)
+		answers.features[kind+"|"+stack.ID+"|"+id] = &values
+	}
+}
+
+func presetIDs(presets []manifest.Preset) []string {
+	ids := make([]string, 0, len(presets)+1)
+	for _, preset := range presets {
+		ids = append(ids, preset.ID)
+	}
+
+	return ids
+}
+
+// normalizeFeatures adds the default variant to features given without one, so
+// they match the wizard's option values.
+func normalizeFeatures(m *manifest.Manifest, values []string) []string {
+	normalized := make([]string, 0, len(values))
+
+	for _, value := range values {
+		index := slices.IndexFunc(m.Features, func(feature manifest.Feature) bool { return feature.ID == value })
+		if index >= 0 && len(m.Features[index].Variants) > 0 {
+			variants := m.Features[index].Variants
+
+			variant := variants[0].ID
+			for _, candidate := range variants {
+				if candidate.Default {
+					variant = candidate.ID
+				}
+			}
+
+			value += ":" + variant
+		}
+
+		normalized = append(normalized, value)
+	}
+
+	return normalized
+}
+
+func (w *Wizard) kindGroup(kinds []string, answers *choices) *huh.Group {
+	given := slices.Contains(kinds, w.Result.Kind)
+
+	return huh.NewGroup(
+		huh.NewSelect[string]().
+			Title("What kind of project is this?").
+			Options(kindOptions(kinds)...).
+			Value(&answers.kind),
+	).WithHideFunc(func() bool { return given })
+}
+
+// stackGroups asks for a stack only when the kind offers a choice and no flag
+// made it already.
+func (w *Wizard) stackGroups(kinds []string, answers *choices) []*huh.Group {
+	groups := make([]*huh.Group, 0, len(kinds))
+
+	for _, kind := range kinds {
+		stacks := wizardStacksForKind(w.Manifest, kind)
+		given := stackIDIn(w.Result.Stack, stacks) || stackIDIn(w.Result.Backend, stacks)
+
+		if kind == workspaceKind || len(stacks) < 2 || given {
+			continue
+		}
+
+		title := "Which stack should it use?"
+		if kind == fullstackKind {
+			title = "Which API stack should it use?"
+		}
+
+		groups = append(groups, huh.NewGroup(
+			huh.NewSelect[string]().
+				Title(title).
+				Options(stackOptions(stacks)...).
+				Value(answers.stacks[kind]),
+		).WithHideFunc(func() bool { return answers.kind != kind }))
+	}
+
+	return groups
+}
+
+func (w *Wizard) nameGroup(name *string) *huh.Group {
+	return huh.NewGroup(
+		huh.NewInput().
+			Title("Project name").
+			Placeholder("Acme App").
+			Value(name).
+			Validate(func(value string) error {
+				if err := resolve.ValidateProjectName(value); err != nil {
+					return err
+				}
+
+				if w.CheckName != nil {
+					return w.CheckName(value)
+				}
+
+				return nil
+			}).
+			WithWidth(60),
+	).WithHideFunc(func() bool { return w.NameGiven })
 }
 
 //nolint:gocyclo // Workspace target defaults reflect every optional client lane.
@@ -334,69 +481,55 @@ func defaultWorkspaceStackID(stacks []manifest.Stack, selected string) string {
 }
 
 func (w *Wizard) workspaceGroups(
-	kind *string,
+	answers *choices,
 	targets *[]string,
-	apiStackID, desktopStackID *string,
-	features *[]string,
+	desktopStackID *string,
 	variableValues map[string][]wizardVariable,
 ) []*huh.Group {
-	apiStacks := stacksForKind(w.Manifest, "backend")
-	desktopStacks := stacksForKind(w.Manifest, "desktop")
-	groups := make([]*huh.Group, 0, 4)
+	hiddenWithout := func(target string) func() bool {
+		return func() bool {
+			return answers.kind != workspaceKind || !slices.Contains(*targets, target)
+		}
+	}
+	groups := []*huh.Group{
+		huh.NewGroup(
+			huh.NewMultiSelect[string]().
+				Title("Which targets should the workspace include?").
+				Description("Select an API and any combination of web, desktop, Android, and iOS.").
+				Options(workspaceTargetOptions(w.Manifest)...).
+				Validate(func(values []string) error {
+					if len(values) == 0 {
+						return errors.New("choose at least one target (x ticks it)")
+					}
 
-	groups = append(groups, huh.NewGroup(
-		huh.NewMultiSelect[string]().
-			Title("Which targets should the workspace include?").
-			Description("Select an API and any combination of web, desktop, Android, and iOS.").
-			Options(workspaceTargetOptions(w.Manifest)...).
-			Value(targets),
-	).WithHideFunc(func() bool {
-		return *kind != workspaceKind
-	}))
-
-	groups = append(groups, huh.NewGroup(
-		huh.NewSelect[string]().
-			Title("Which API stack should it use?").
-			Options(stackOptions(apiStacks)...).
-			Value(apiStackID),
-	).WithHideFunc(func() bool {
-		return *kind != workspaceKind || !slices.Contains(*targets, "api")
-	}))
-
-	groups = append(groups, huh.NewGroup(
-		huh.NewMultiSelect[string]().
-			Title("Which API overlays should it use?").
-			Description("Required companions are added automatically. Choose one variant per feature.").
-			OptionsFunc(func() []huh.Option[string] {
-				stack, ok := findStackByID(w.Manifest, *apiStackID)
-				if !ok || stack.Kind != "backend" {
 					return nil
-				}
+				}).
+				Value(targets),
+		).WithHideFunc(func() bool { return answers.kind != workspaceKind }),
+	}
 
-				options := featureOptions(w.Manifest, stack)
-				*features = filterFeatureValues(*features, options)
+	if api := answers.stacks[workspaceKind]; api != nil && w.Result.Backend == "" {
+		groups = append(groups, huh.NewGroup(
+			huh.NewSelect[string]().
+				Title("Which API stack should it use?").
+				Options(stackOptions(stacksForKind(w.Manifest, "backend"))...).
+				Value(api),
+		).WithHideFunc(hiddenWithout("api")))
+	}
 
-				return options
-			}, apiStackID).
-			Value(features),
-	).WithHideFunc(func() bool {
-		return *kind != workspaceKind || !slices.Contains(*targets, "api")
-	}))
-
-	groups = append(groups, huh.NewGroup(
-		huh.NewSelect[string]().
-			Title("Which desktop stack should it use?").
-			Options(stackOptions(desktopStacks)...).
-			Value(desktopStackID),
-	).WithHideFunc(func() bool {
-		return *kind != workspaceKind || !slices.Contains(*targets, "desktop")
-	}))
+	if desktopStacks := stacksForKind(w.Manifest, "desktop"); len(desktopStacks) > 0 {
+		groups = append(groups, huh.NewGroup(
+			huh.NewSelect[string]().
+				Title("Which desktop stack should it use?").
+				Options(stackOptions(desktopStacks)...).
+				Value(desktopStackID),
+		).WithHideFunc(hiddenWithout("desktop")))
+	}
 
 	if root, ok := findStackByID(w.Manifest, "workspace/monorepo"); ok {
-		fields := wizardVariableFields(variableValues[root.ID])
-		if len(fields) > 0 {
+		if fields := wizardVariableFields(variableValues[root.ID]); len(fields) > 0 {
 			groups = append(groups, huh.NewGroup(fields...).WithHideFunc(func() bool {
-				return *kind != workspaceKind
+				return answers.kind != workspaceKind
 			}))
 		}
 	}
@@ -431,7 +564,7 @@ func wizardVariableFields(variables []wizardVariable) []huh.Field {
 //nolint:gocyclo // Result assembly validates each optional target lane.
 func (w *Wizard) workspaceResult(
 	targets []string,
-	apiStackID, desktopStackID, name, preset string,
+	apiStackID, desktopStackID, name string,
 	features []string,
 	variableValues map[string][]wizardVariable,
 ) (WizardResult, error) {
@@ -447,7 +580,6 @@ func (w *Wizard) workspaceResult(
 	result := WizardResult{
 		Kind:     workspaceKind,
 		Name:     name,
-		Preset:   preset,
 		Features: slices.Clone(features),
 	}
 
@@ -502,12 +634,6 @@ func (w *Wizard) workspaceResult(
 		activeStacks = append(activeStacks, stack)
 	}
 
-	if result.Backend != "" && result.Preset == "" && len(result.Features) == 0 {
-		if w.Manifest.FindPreset("workspace-api") != nil {
-			result.Preset = "workspace-api"
-		}
-	}
-
 	result.Variables = make(map[string]string)
 
 	for _, stack := range activeStacks {
@@ -523,160 +649,124 @@ func (w *Wizard) workspaceResult(
 	return result, nil
 }
 
-func (w *Wizard) presetGroup(
-	kind, selectedStackID, presetID *string,
-	features *[]string,
-	lastPresetID *string,
-	explicitFeatures bool,
-) *huh.Group {
-	return huh.NewGroup(
-		huh.NewSelect[string]().
-			Title("Which preset should it start from?").
-			Description("You can adjust individual features next. Shift+Tab goes back.").
-			OptionsFunc(func() []huh.Option[string] {
-				stack, ok := findStackByID(w.Manifest, *selectedStackID)
-				if !ok {
-					return nil
-				}
+func (w *Wizard) presetGroups(kinds []string, answers *choices) []*huh.Group {
+	groups := make([]*huh.Group, 0)
 
-				presets := presetsForStack(w.Manifest, *kind, stack)
-				if !presetIDIn(*presetID, presets) {
-					*presetID = defaultPresetIDForStack(w.Manifest, *kind, stack)
-				}
+	for _, kind := range kinds {
+		for _, stack := range wizardStacksForKind(w.Manifest, kind) {
+			presets := presetsForStack(w.Manifest, kind, stack)
+			given := len(w.Result.Features) > 0 || presetIDIn(w.Result.Preset, presets)
 
-				if !explicitFeatures && *presetID != *lastPresetID {
-					*features = presetFeatures(w.Manifest, *presetID)
-					*lastPresetID = *presetID
-				}
+			if kind == workspaceKind || len(presets) < 2 || given {
+				continue
+			}
 
-				return presetOptions(presets)
-			}, struct {
-				Kind  string
-				Stack string
-			}{*kind, *selectedStackID}).
-			Value(presetID),
-	).WithHideFunc(func() bool {
-		if *kind == workspaceKind {
-			return true
+			groups = append(groups, huh.NewGroup(
+				huh.NewSelect[string]().
+					Title("Which preset should it start from?").
+					Description("You can adjust individual features next. Shift+Tab goes back.").
+					Options(presetOptions(presets)...).
+					Value(answers.presets[kind+"|"+stack.ID]),
+			).WithHideFunc(func() bool {
+				return answers.kind != kind || answers.stack() != stack.ID
+			}))
 		}
+	}
 
-		stack, ok := findStackByID(w.Manifest, *selectedStackID)
-		if !ok {
-			return true
-		}
-
-		return explicitFeatures || len(presetsForStack(w.Manifest, *kind, stack)) == 0
-	})
+	return groups
 }
 
-func (w *Wizard) featureGroup(kind, selectedStackID *string, features *[]string) *huh.Group {
-	return huh.NewGroup(
-		huh.NewMultiSelect[string]().
-			Title("Which features should be included?").
-			Description("Required companions are added automatically. Choose one variant per feature.").
-			OptionsFunc(func() []huh.Option[string] {
-				stack, ok := findStackByID(w.Manifest, *selectedStackID)
-				if !ok {
-					return nil
-				}
+func (w *Wizard) featureGroups(kinds []string, answers *choices, targets *[]string) []*huh.Group {
+	groups := make([]*huh.Group, 0, len(answers.features))
 
-				options := wizardFeatureOptions(w.Manifest, *kind, stack)
-				*features = filterFeatureValues(*features, options)
+	for _, kind := range kinds {
+		for _, stack := range wizardStacksForKind(w.Manifest, kind) {
+			options := wizardFeatureOptions(w.Manifest, kind, stack)
+			if len(options) == 0 {
+				continue
+			}
 
-				return options
-			}, selectedStackID).
-			Value(features).
-			Validate(validateFeatureVariants),
-	).WithHideFunc(func() bool {
-		if *kind == workspaceKind {
-			return true
+			for _, preset := range append(presetIDs(presetsForStack(w.Manifest, kind, stack)), "") {
+				key := kind + "|" + stack.ID + "|" + preset
+
+				groups = append(groups, huh.NewGroup(
+					featureSelect(options, answers.features[key]),
+				).WithHideFunc(func() bool {
+					withoutAPI := kind == workspaceKind && !slices.Contains(*targets, "api")
+
+					return withoutAPI || answers.featureKey() != key
+				}))
+			}
 		}
+	}
 
-		stack, ok := findStackByID(w.Manifest, *selectedStackID)
-
-		return !ok || len(wizardFeatureOptions(w.Manifest, *kind, stack)) == 0
-	})
+	return groups
 }
 
-func (w *Wizard) mediaProviderGroup(
-	kind, selectedStackID *string,
-	features *[]string,
-	mediaProvider *string,
-) *huh.Group {
-	return huh.NewGroup(
-		huh.NewSelect[string]().
-			Title("Which media provider should it use?").
-			Description("Choose storage and transformation infrastructure.").
-			OptionsFunc(func() []huh.Option[string] {
-				stack, ok := findStackByID(w.Manifest, *selectedStackID)
-				if !ok {
-					return nil
-				}
+func featureSelect(options []huh.Option[string], values *[]string) *huh.MultiSelect[string] {
+	description := "x ticks or unticks. Required companions are added automatically."
+	if len(options) > visibleFeatures {
+		description = fmt.Sprintf("%d features; scroll down for more. %s", len(options), description)
+	}
 
-				return variantOptions(w.Manifest, "media-provider", stack)
-			}, features).
-			Value(mediaProvider),
-	).WithHideFunc(func() bool {
-		if *kind == workspaceKind {
-			return true
-		}
-
-		stack, ok := findStackByID(w.Manifest, *selectedStackID)
-
-		return !ok || !slices.Contains(*features, "media") || len(variantOptions(w.Manifest, "media-provider", stack)) == 0
-	})
+	return huh.NewMultiSelect[string]().
+		Title("Which features should be included?").
+		Description(description).
+		Options(slices.Clone(options)...).
+		Height(min(len(options), visibleFeatures) + 2).
+		Validate(validateFeatureVariants).
+		Value(values)
 }
 
-func (w *Wizard) compressionGroup(kind *string, features *[]string, enabled *bool) *huh.Group {
+func (w *Wizard) mediaProviderGroups(answers *choices, mediaProvider *string) []*huh.Group {
+	groups := make([]*huh.Group, 0)
+
+	for _, stack := range stacksForKind(w.Manifest, "backend") {
+		options := variantOptions(w.Manifest, "media-provider", stack)
+		if len(options) == 0 {
+			continue
+		}
+
+		groups = append(groups, huh.NewGroup(
+			huh.NewSelect[string]().
+				Title("Which media provider should it use?").
+				Description("Choose storage and transformation infrastructure.").
+				Options(options...).
+				Value(mediaProvider),
+		).WithHideFunc(func() bool {
+			return answers.kind == workspaceKind || answers.stack() != stack.ID || !answers.has("media")
+		}))
+	}
+
+	return groups
+}
+
+func (w *Wizard) compressionGroup(answers *choices, enabled *bool) *huh.Group {
 	return huh.NewGroup(
 		huh.NewConfirm().
 			Title("Enable gzip queue compression?").
 			Description("Only available with the RabbitMQ queue.").
 			Value(enabled),
 	).WithHideFunc(func() bool {
-		return *kind == workspaceKind || !slices.Contains(*features, "queue:rabbitmq")
+		return answers.kind == workspaceKind || !answers.has("queue:rabbitmq")
 	})
 }
 
 func (w *Wizard) variableGroups(
-	kind *string,
+	answers *choices,
 	stacks []manifest.Stack,
 	variableValues map[string][]wizardVariable,
-	selectedStackID *string,
 ) []*huh.Group {
 	groups := make([]*huh.Group, 0, len(stacks))
 
 	for _, stack := range stacks {
-		variables := variableValues[stack.ID]
-		if len(variables) == 0 {
+		fields := wizardVariableFields(variableValues[stack.ID])
+		if len(fields) == 0 {
 			continue
 		}
 
-		fields := make([]huh.Field, 0, len(variables))
-
-		for index := range variables {
-			variable := &variables[index]
-			if len(variable.choices) > 0 {
-				fields = append(fields, huh.NewSelect[string]().
-					Title(variable.prompt).
-					Options(huh.NewOptions(variable.choices...)...).
-					Value(variable.value))
-
-				continue
-			}
-
-			fields = append(fields, huh.NewInput().
-				Title(variable.prompt).
-				Placeholder(variable.defaultValue).
-				Value(variable.value).
-				Validate(variableValidator(variable.spec)).
-				WithWidth(60))
-		}
-
-		groupStackID := stack.ID
-
 		groups = append(groups, huh.NewGroup(fields...).WithHideFunc(func() bool {
-			return *kind == workspaceKind || *selectedStackID != groupStackID
+			return answers.kind == workspaceKind || answers.stack() != stack.ID
 		}))
 	}
 
@@ -712,7 +802,7 @@ func selectableStacks(m *manifest.Manifest, kinds []string) []manifest.Stack {
 }
 
 func wizardStacksForKind(m *manifest.Manifest, kind string) []manifest.Stack {
-	if kind == fullstackKind {
+	if kind == fullstackKind || kind == workspaceKind {
 		return stacksForKind(m, "backend")
 	}
 
@@ -765,19 +855,6 @@ func stacksForKind(m *manifest.Manifest, kind string) []manifest.Stack {
 	return stacks
 }
 
-func initialStackID(m *manifest.Manifest, kind, selected string) string {
-	stacks := wizardStacksForKind(m, kind)
-	if len(stacks) == 0 {
-		return ""
-	}
-
-	if stackIDIn(selected, stacks) {
-		return selected
-	}
-
-	return stacks[0].ID
-}
-
 func stackIDIn(id string, stacks []manifest.Stack) bool {
 	for _, stack := range stacks {
 		if stack.ID == id {
@@ -807,36 +884,27 @@ func stackOptions(stacks []manifest.Stack) []huh.Option[string] {
 	return options
 }
 
+var kindDescriptions = map[string]string{
+	"backend":   "an API in Go or Rust",
+	"desktop":   "a desktop app",
+	"frontend":  "a Next.js website or web app",
+	"fullstack": "an API and a Next.js web app together",
+	"mobile":    "an Android or iOS app",
+	"workspace": "any mix of API, web, desktop, and mobile",
+}
+
 func kindOptions(kinds []string) []huh.Option[string] {
 	options := make([]huh.Option[string], 0, len(kinds))
 	for _, kind := range kinds {
 		label := strings.ToUpper(kind[:1]) + kind[1:]
+		if description := kindDescriptions[kind]; description != "" {
+			label += " — " + description
+		}
+
 		options = append(options, huh.NewOption(label, kind))
 	}
 
 	return options
-}
-
-func initialPresetID(m *manifest.Manifest, kind, selected string) string {
-	presets := presetsForKind(m, kind)
-	if presetIDIn(selected, presets) {
-		return selected
-	}
-
-	return defaultPresetID(m, kind)
-}
-
-func defaultPresetID(m *manifest.Manifest, kind string) string {
-	if preset := m.DefaultPresetForKind(kind); preset != nil {
-		return preset.ID
-	}
-
-	presets := presetsForKind(m, kind)
-	if len(presets) == 0 {
-		return ""
-	}
-
-	return presets[0].ID
 }
 
 func presetOptions(presets []manifest.Preset) []huh.Option[string] {

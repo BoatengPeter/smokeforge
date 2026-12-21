@@ -84,7 +84,15 @@ CLI tests: Go unit/integration/race, generated fixture build, cross-build matrix
   `X-Request-ID` (at most 128 characters of `[A-Za-z0-9._-]`) or replaces it
   with a UUIDv7; lines logged inside `withApi` carry `request_id`. An invalid
   `LOG_LEVEL` or `APP_ENV` stops startup; `server started` and
-  `server stopped` lines bracket the process.
+  `server stopped` lines bracket the process. `withApi(route, handler)` writes
+  one `http request` line per Route Handler request (page renders are not
+  logged) with the declared route pattern in the shared `{name}` form (a test
+  keeps it in step with the folder), status-based level, `duration_ms`,
+  and `client.address` (`TRUSTED_PROXIES`, from the socket peer recorded via
+  Node's `http.server.request.start` channel); `LOG_REQUESTS=false` turns it
+  off. Redaction is deep and case-insensitive (replacing Pino's top-level
+  `redact`), and unexpected errors are logged as `panic recovered` with their
+  stack.
 - Lockfiles are created by the first install (pnpm-lock.yaml, package-lock.json,
   or bun.lock). Exact dependency pins ship in `package.json`.
 
@@ -219,7 +227,13 @@ configuration anchors, feature-owned packages, and one overlay family.
   most 128 characters of `[A-Za-z0-9._-]`) is kept, anything else becomes a
   UUIDv7, and every log line of the request carries `request_id`. An invalid
   `LOG_LEVEL` fails startup; `server started` and `server stopped` lines
-  bracket the process.
+  bracket the process. One `http request` line per request carries the route
+  pattern in the shared `{name}` form (`/items/:id` logs as `/items/{id}`;
+  never the raw path), status-based level, `duration_ms`, and
+  `client.address` (`TRUSTED_PROXIES`); successful probes are skipped and
+  `LOG_REQUESTS=false` turns it off. A redacting Zap core drops credential
+  headers and censors secret keys at any depth; panics are logged with their
+  stack, route, and request ID.
 - Database: explicit goose migrations through `cmd/migrate`; the API never
   migrates on startup.
 - Auth: email/password, HS256 access tokens, rotating hashed refresh sessions,
@@ -281,7 +295,11 @@ the response layer. `src/telemetry.rs` and `src/request_id.rs` implement the
 same log baseline as Go and Next.js: JSON lines on stdout, validated
 `X-Request-ID` on the request span so every line of a request carries
 `request_id`, a startup and a shutdown line, and an invalid `LOG_LEVEL` fails
-startup. SQLx queries use compile-time macros with committed offline
+startup. `src/request_log.rs` writes one `http request` line per request inside
+the request span (Axum route pattern, status-based level, `duration_ms`,
+`client.address` through `TRUSTED_PROXIES`, `LOG_REQUESTS`), the JSON and
+console formats are redacted at any depth, and a panic hook logs every panic
+with its stack (`panic recovered` inside a request, `panic` outside one). SQLx queries use compile-time macros with committed offline
 metadata, and PostgreSQL-backed tests cover migrations and the auth flow. Rust
 overlays cover TOTP login/recovery, email
 verification/reset, Google OAuth, Redis dedupe, scheduler leadership, RabbitMQ

@@ -141,10 +141,11 @@ and shutdown lines, and request IDs are
 the request log line, redaction, and panic logging are
 [#35](https://github.com/BoatengPeter/smokeforge-registry/issues/35).
 `observability` is done for Go (all four architectures,
-[smokeforge-registry#36](https://github.com/BoatengPeter/smokeforge-registry/issues/36)):
-API-only instrumentation in the bases, an SDK and OTLP/HTTP overlay, and a
-fake-receiver contract harness. Rust
-([#37](https://github.com/BoatengPeter/smokeforge-registry/issues/37)), Next.js
+[smokeforge-registry#36](https://github.com/BoatengPeter/smokeforge-registry/issues/36))
+and Rust
+([#37](https://github.com/BoatengPeter/smokeforge-registry/issues/37)):
+API-only instrumentation in the bases, SDK and OTLP/HTTP overlays, and a
+fake-receiver contract harness that diffs what the two stacks emit. Next.js
 ([#38](https://github.com/BoatengPeter/smokeforge-registry/issues/38)), dependency
 spans ([#39](https://github.com/BoatengPeter/smokeforge-registry/issues/39)), and
 the local stack and alerts

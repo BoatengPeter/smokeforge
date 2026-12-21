@@ -279,7 +279,7 @@ Every generated Go app receives:
 | `search-sync:rabbitmq` | Implemented | Queue-backed async indexing with worker retries and DLQ |
 | `sync:library` | Implemented | Go/Rust versioned Library API and desktop offline outbox with retries/manual conflicts |
 | `pagination` | Implemented | Signed HMAC cursors, offset helpers, caps, metadata |
-| `observability` | Go implemented; Rust and Next.js in progress | Variant-less. Go bases instrument against the OTel API (server span per request continuing `traceparent`, `http.server.request.duration`, `http.server.active_requests`, rate-limit and unknown-JSON-field counters, `trace_id`/`span_id` on log lines); the overlay adds the OTel Go 1.48 SDK, OTLP/HTTP export of traces and metrics, and Go runtime metrics. Export is off until `OTEL_EXPORTER_OTLP_ENDPOINT` is set; `OTEL_SDK_DISABLED` is honoured; sampler `parentbased_traceidratio`. See [smokeforge-registry#33](https://github.com/BoatengPeter/smokeforge-registry/issues/33) and [#36](https://github.com/BoatengPeter/smokeforge-registry/issues/36) |
+| `observability` | Go and Rust implemented; Next.js in progress | Variant-less. Go and Rust bases instrument against the OTel API (server span per request continuing `traceparent`, `http.server.request.duration`, `http.server.active_requests`, rate-limit and unknown-JSON-field counters, `trace_id`/`span_id` on log lines); the overlay adds the OTel Go 1.48 SDK, OTLP/HTTP export of traces and metrics, and Go runtime metrics, or the OTel Rust 0.33 SDK with process CPU, memory, and open file descriptor metrics. Export is off until `OTEL_EXPORTER_OTLP_ENDPOINT` is set; `OTEL_SDK_DISABLED` is honoured; sampler `parentbased_traceidratio`. See [smokeforge-registry#33](https://github.com/BoatengPeter/smokeforge-registry/issues/33) [#36](https://github.com/BoatengPeter/smokeforge-registry/issues/36), and [#37](https://github.com/BoatengPeter/smokeforge-registry/issues/37) |
 | `error-tracking:sentry` | Designing | Sentry for Go, Rust, and Next.js; see [smokeforge-registry#33](https://github.com/BoatengPeter/smokeforge-registry/issues/33) |
 
 ## Backend options — provisional
@@ -300,7 +300,10 @@ startup. `src/request_log.rs` writes one `http request` line per request inside
 the request span (Axum route pattern, status-based level, `duration_ms`,
 `client.address` through `TRUSTED_PROXIES`, `LOG_REQUESTS`), the JSON and
 console formats are redacted at any depth, and a panic hook logs every panic
-with its stack (`panic recovered` inside a request, `panic` outside one). SQLx queries use compile-time macros with committed offline
+with its stack (`panic recovered` inside a request, `panic` outside one).
+`src/request_telemetry.rs` opens that request span through `tower-http`'s trace
+layer and `tracing-opentelemetry` 0.34, and records the same HTTP metrics as Go;
+`observability` adds the OpenTelemetry SDK and OTLP/HTTP export. SQLx queries use compile-time macros with committed offline
 metadata, and PostgreSQL-backed tests cover migrations and the auth flow. Rust
 overlays cover TOTP login/recovery, email
 verification/reset, Google OAuth, Redis dedupe, scheduler leadership, RabbitMQ

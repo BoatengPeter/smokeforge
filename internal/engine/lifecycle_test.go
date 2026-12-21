@@ -458,3 +458,104 @@ func TestRemoveRejectsNonReversibleOverlay(t *testing.T) {
 		t.Fatalf("config.yaml was removed despite refusal: %v", statErr)
 	}
 }
+
+// nestedMetricsProject generates a project whose metrics overlay also ships
+// files in nested directories of its own.
+func nestedMetricsProject(t *testing.T) (string, *registry.Result) {
+	t.Helper()
+
+	_, registryDir := fixture(t)
+	overlayDir := filepath.Join(registryDir, "overlays", metricsFeature, "basic")
+	writeFile(t, filepath.Join(overlayDir, "files", "deep.txt"), "deep\n")
+	writeFile(t, filepath.Join(overlayDir, "overlay.yaml"), metricsOverlayYAML+
+		"  - addFiles:\n"+
+		"      - {path: deep.txt, dest: config/telemetry/rules/deep.txt}\n"+
+		"      - {path: deep.txt, dest: config/telemetry/top.txt}\n")
+
+	loaded, err := registry.Load(t.Context(), registry.Options{Source: registryDir})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	plan, err := resolve.Resolve(loaded.Manifest, loaded.Dir, resolve.Selection{
+		Name:      "Acme App",
+		Kind:      "backend",
+		Stack:     "test/plain",
+		Features:  []string{metricsFeature},
+		Variables: map[string]string{"module_path": "example.com/acme"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	target := filepath.Join(t.TempDir(), "app")
+	if _, err := Generate(t.Context(), Request{Registry: loaded, Plan: plan, Target: target, NoGit: true}); err != nil {
+		t.Fatal(err)
+	}
+
+	return target, loaded
+}
+
+func TestRemoveDeletesDirectoriesLeftEmpty(t *testing.T) {
+	t.Parallel()
+
+	target, reg := nestedMetricsProject(t)
+	// A file of the user's own keeps its directory, but not the empty ones beside it.
+	writeFile(t, filepath.Join(target, "internal", "mine.go"), "package internal\n")
+
+	if _, err := Remove(t.Context(), RemoveRequest{
+		ProjectDir: target, Registry: reg, Features: []string{metricsFeature},
+	}); err != nil {
+		t.Fatalf("remove: %v", err)
+	}
+
+	for _, gone := range []string{"config", filepath.Join("internal", metricsFeature)} {
+		if _, err := os.Stat(filepath.Join(target, gone)); !os.IsNotExist(err) {
+			t.Errorf("%s still exists: %v", gone, err)
+		}
+	}
+
+	if _, err := os.Stat(filepath.Join(target, "internal", "mine.go")); err != nil {
+		t.Errorf("the user's file is gone: %v", err)
+	}
+}
+
+func TestRemoveRestoresDirectoriesOnFailure(t *testing.T) {
+	t.Parallel()
+
+	target, reg := nestedMetricsProject(t)
+	nested := filepath.Join(target, "config", "telemetry", "rules")
+
+	before, err := os.Stat(nested)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The architecture map is written after the overlay is reverted, and cannot
+	// replace a directory.
+	architecture := filepath.Join(target, "ARCHITECTURE.md")
+	if err := os.Remove(architecture); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.Mkdir(architecture, 0o750); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := Remove(t.Context(), RemoveRequest{
+		ProjectDir: target, Registry: reg, Features: []string{metricsFeature},
+	}); err == nil {
+		t.Fatal("remove succeeded, want a failure")
+	}
+
+	mustReadFile(t, filepath.Join(nested, "deep.txt"))
+
+	after, err := os.Stat(nested)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if after.Mode() != before.Mode() {
+		t.Errorf("directory mode = %s, want %s", after.Mode(), before.Mode())
+	}
+}

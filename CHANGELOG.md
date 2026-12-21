@@ -6,6 +6,12 @@ semantic versioning with pre-1.0 releases using `v0.x.y`.
 
 ## [Unreleased]
 
+### Fixed
+
+- `smokeforge remove` deletes the directories that removing a feature's files
+  leaves empty, so `ARCHITECTURE.md` no longer lists them. Directories that still
+  hold anything are kept, and a failed removal restores them.
+
 ## [0.3.13] - 2026-12-18
 
 ### Fixed

@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 
@@ -46,8 +48,9 @@ func nonReversible(overlayID string, index int, operation string) error {
 }
 
 // Remove reverts a reversible overlay in reverse operation order. Marker blocks
-// are excised idempotently and overlay files are deleted. Environment keys are
-// handled by the caller because they span shared env files.
+// are excised idempotently and overlay files are deleted, with the directories
+// that this leaves empty. Environment keys are handled by the caller because
+// they span shared env files.
 func Remove(ctx context.Context, overlay *Overlay, opts RemoveOptions) error {
 	if err := overlay.Validate(); err != nil {
 		return err
@@ -80,7 +83,83 @@ func Remove(ctx context.Context, overlay *Overlay, opts RemoveOptions) error {
 		}
 	}
 
+	if err := removeEmptyDirs(root, overlay, opts.Renderer); err != nil {
+		return fmt.Errorf("remove overlay %q: %w", overlay.ID, err)
+	}
+
 	return nil
+}
+
+// removeEmptyDirs deletes the directories of the overlay's added files that are
+// empty now, from the deepest up. A directory that still holds anything stays.
+func removeEmptyDirs(root *os.Root, overlay *Overlay, renderer *render.Renderer) error {
+	for _, op := range overlay.Ops {
+		if op.AddFiles == nil {
+			continue
+		}
+
+		for _, file := range *op.AddFiles {
+			dest, err := renderer.RenderPath(file.Dest)
+			if err != nil {
+				return fmt.Errorf("render overlay destination %q: %w", file.Dest, err)
+			}
+
+			dest, err = safeRelativePath(dest)
+			if err != nil {
+				return err
+			}
+
+			for dir := path.Dir(dest); dir != "."; dir = path.Dir(dir) {
+				removed, err := removeIfEmpty(root, filepath.FromSlash(dir))
+				if err != nil {
+					return fmt.Errorf("delete empty directory %q: %w", dir, err)
+				}
+
+				if !removed {
+					break
+				}
+			}
+		}
+	}
+
+	return nil
+}
+
+// removeIfEmpty deletes dir when it is an empty directory, and reports whether
+// it is gone. A symbolic link to a directory is the user's own and stays.
+func removeIfEmpty(root *os.Root, dir string) (bool, error) {
+	info, err := root.Lstat(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return true, nil
+	}
+
+	if err != nil {
+		return false, err
+	}
+
+	if !info.IsDir() {
+		return false, nil
+	}
+
+	handle, err := root.Open(dir)
+	if err != nil {
+		return false, err
+	}
+
+	_, err = handle.Readdirnames(1)
+	if closeErr := handle.Close(); closeErr != nil {
+		return false, closeErr
+	}
+
+	if !errors.Is(err, io.EOF) {
+		return false, err
+	}
+
+	if err := root.Remove(dir); err != nil {
+		return false, err
+	}
+
+	return true, nil
 }
 
 func removeOp(root *os.Root, overlay *Overlay, opts RemoveOptions, op Op) error {

@@ -162,13 +162,15 @@ smokeforge remove <feature[:variant]>... [--project-dir <dir>] [--cascade]
 - Refuses when tracked files drifted. Removal is always strict; there is no
   force flag.
 - Automatically reverses only:
-  - files added by overlays (deleted),
+  - files added by overlays (deleted, with the directories this leaves empty;
+    a directory that still holds anything is kept),
   - marked insertion blocks (excised),
   - env keys contributed by the overlay (removed from `.env` and `.env.example`).
 - Refuses overlays containing `patchJSON`, `patchYAML`, `patchTOML`, or
   `addDependency` with a manual-removal message.
-- Backs up all impacted files, removes in reverse application order, rehashes
-  remaining overlays, updates state/lock, and restores on failure.
+- Backs up all impacted files, with their directories' permissions, removes in
+  reverse application order, rehashes remaining overlays, updates state/lock, and
+  restores on failure.
 
 ## `smokeforge install` (planned)
 

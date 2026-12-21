@@ -3,6 +3,7 @@ package patch
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -162,5 +163,40 @@ func TestRemoveBlockMarkerPrefixIsNotRemoved(t *testing.T) {
 
 	if got != content {
 		t.Fatalf("prefix marker was removed:\n%s", got)
+	}
+}
+
+func TestRemoveKeepsDirectoriesItMustNotDelete(t *testing.T) {
+	t.Parallel()
+
+	if runtime.GOOS == "windows" {
+		t.Skip("creating symbolic links needs a privilege on Windows")
+	}
+
+	root := t.TempDir()
+
+	// "linked" is the user's symbolic link inside the project, to a directory
+	// that is empty once the overlay's file is gone.
+	if err := os.MkdirAll(filepath.Join(root, "real"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.WriteFile(filepath.Join(root, "real", "a.txt"), []byte("a"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.Symlink("real", filepath.Join(root, "linked")); err != nil {
+		t.Fatal(err)
+	}
+
+	files := AddFiles{AddFile{Path: "a.txt", Dest: "linked/a.txt"}}
+	overlay := &Overlay{ID: "linked", Ops: []Op{{AddFiles: &files}}}
+
+	if err := Remove(t.Context(), overlay, RemoveOptions{Root: root, Renderer: render.New("app", nil)}); err != nil {
+		t.Fatalf("remove: %v", err)
+	}
+
+	if _, err := os.Lstat(filepath.Join(root, "linked")); err != nil {
+		t.Errorf("the symbolic link was deleted: %v", err)
 	}
 }

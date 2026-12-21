@@ -4,8 +4,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
+	"path"
 	"path/filepath"
+	"slices"
 	"time"
 )
 
@@ -14,10 +17,12 @@ type Backup struct {
 	root  string
 	dir   string
 	files map[string]bool
+	dirs  map[string]os.FileMode
 }
 
 // CreateBackup copies the listed project-relative files into a timestamped
-// backup directory. Missing files are recorded so Restore removes them.
+// backup directory. Missing files are recorded so Restore removes them, and the
+// permissions of parent directories so Restore can recreate them.
 func CreateBackup(root string, files []string) (*Backup, error) {
 	absolute, err := filepath.Abs(root)
 	if err != nil {
@@ -39,6 +44,7 @@ func CreateBackup(root string, files []string) (*Backup, error) {
 		root:  absolute,
 		dir:   dir,
 		files: make(map[string]bool, len(files)),
+		dirs:  make(map[string]os.FileMode),
 	}
 
 	for _, raw := range files {
@@ -90,13 +96,60 @@ func (b *Backup) add(raw string) error {
 
 	b.files[clean] = true
 
+	return b.addDirs(clean)
+}
+
+// addDirs records the permissions of every directory above a file.
+func (b *Backup) addDirs(file string) error {
+	for dir := path.Dir(file); dir != "."; dir = path.Dir(dir) {
+		if _, seen := b.dirs[dir]; seen {
+			return nil
+		}
+
+		info, err := os.Stat(filepath.Join(b.root, filepath.FromSlash(dir)))
+		if err != nil {
+			return fmt.Errorf("backup stat directory %q: %w", dir, err)
+		}
+
+		b.dirs[dir] = info.Mode().Perm()
+	}
+
 	return nil
 }
 
-// Restore copies backed-up files back and removes files that did not exist
-// before the mutation. All restorable files are attempted before returning.
+// restoreDirs recreates the recorded directories that are gone, parents first,
+// with the permissions they had.
+func (b *Backup) restoreDirs() error {
+	problems := make([]error, 0)
+
+	for _, dir := range slices.Sorted(maps.Keys(b.dirs)) {
+		target := filepath.Join(b.root, filepath.FromSlash(dir))
+
+		err := os.Mkdir(target, b.dirs[dir])
+		if errors.Is(err, os.ErrExist) {
+			continue
+		}
+
+		if err == nil {
+			// Mkdir applies the umask.
+			err = os.Chmod(target, b.dirs[dir])
+		}
+
+		if err != nil {
+			problems = append(problems, fmt.Errorf("restore directory %q: %w", dir, err))
+		}
+	}
+
+	return errors.Join(problems...)
+}
+
+// Restore recreates deleted directories, copies backed-up files back, and
+// removes files that did not exist before the mutation. All restorable files are attempted before returning.
 func (b *Backup) Restore() error {
 	problems := make([]error, 0, len(b.files))
+	if err := b.restoreDirs(); err != nil {
+		problems = append(problems, err)
+	}
 
 	for raw, existed := range b.files {
 		clean, err := safeTrackedPath(raw)

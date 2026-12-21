@@ -135,7 +135,12 @@ The CLI foundation does not depend on their outcome.
 
 These are candidates for v1.1+; none are designed yet.
 
-In design: the log baseline, `observability`, and `error-tracking:sentry`
+In progress: the log baseline. Its shared format, startup and shutdown lines,
+and request IDs for Go, Rust, and Next.js are
+[smokeforge-registry#34](https://github.com/BoatengPeter/smokeforge-registry/issues/34);
+the request log line, redaction, and panics follow in
+[#35](https://github.com/BoatengPeter/smokeforge-registry/issues/35).
+In design: `observability` and `error-tracking:sentry`
 ([smokeforge-registry#33](https://github.com/BoatengPeter/smokeforge-registry/issues/33)).
 
 ## Guiding constraints

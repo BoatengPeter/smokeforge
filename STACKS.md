@@ -46,7 +46,7 @@ CLI tests: Go unit/integration/race, generated fixture build, cross-build matrix
 | Tailwind CSS | 4.3.3 | `@tailwindcss/turbopack` 4.3.3 |
 | UI system | shadcn/ui (CLI-generated) | Lucide icons |
 | Motion | 14.13.0 | Scroll reveals, reduced-motion support, interaction feedback |
-| Logging | Pino 10.4.0 | Server-side structured logs |
+| Logging | Pino 10.4.0 | Server-side log baseline (see Defaults) |
 | ESLint | 9.39.5 | Flat config + `eslint-config-next` 16.4.6 |
 | Jest | 30.5.2 | `next/jest`, jsdom |
 | Testing Library | React 16.3.3; jest-dom 7.0.1 | Component tests |
@@ -78,6 +78,13 @@ CLI tests: Go unit/integration/race, generated fixture build, cross-build matrix
   overlay; TanStack Query owns server state; no module-level request state.
 - Jest for unit tests; Playwright for e2e with the testing overlay.
 - PostHog: client-only, opt-in, autocapture off, no session recording.
+- Log baseline (shared with Go and Rust): Pino writes one JSON object per line
+  on stdout with `time`, `level`, `msg`, `service`, `env`, and `version`
+  (readable lines when `APP_ENV=development`). `src/proxy.ts` keeps a valid
+  `X-Request-ID` (at most 128 characters of `[A-Za-z0-9._-]`) or replaces it
+  with a UUIDv7; lines logged inside `withApi` carry `request_id`. An invalid
+  `LOG_LEVEL` or `APP_ENV` stops startup; `server started` and
+  `server stopped` lines bracket the process.
 - Lockfiles are created by the first install (pnpm-lock.yaml, package-lock.json,
   or bun.lock). Exact dependency pins ship in `package.json`.
 
@@ -163,7 +170,7 @@ pagination, Docker, and CI overlays are wired.
 | Swagger UI | `swaggest/swgui` 1.8.9 | Embedded UI served at `/docs` |
 | Validation | `go-playground/validator` 10.30.6 | Request boundary validation |
 | Config | `caarlos0/env` 11.4.2 | Typed env config; local `godotenv` |
-| Logging | Zap 1.28.0 | Structured JSON/console logs |
+| Logging | Zap 1.28.0 | Log baseline (see Defaults) |
 | Rate limiting | `golang.org/x/time` 0.16.0 | Bounded per-IP token buckets |
 | UUID | `google/uuid` 1.6.0 | UUIDv7 identifiers |
 | Postgres | 17 | Optional database overlay |
@@ -206,6 +213,13 @@ configuration anchors, feature-owned packages, and one overlay family.
 - Base API: `/healthz`, `/readyz`, `/api/v1/ping`, Swagger UI, merged OpenAPI,
   RFC 9457 errors, request IDs, recovery, body limits, CORS, rate limiting, and
   graceful shutdown.
+- Log baseline (shared with Rust and Next.js): Zap writes one JSON object per
+  line on stdout with `time`, `level`, `msg`, `service`, `env`, and `version`
+  (console when `APP_ENV=development`). A valid incoming `X-Request-ID` (at
+  most 128 characters of `[A-Za-z0-9._-]`) is kept, anything else becomes a
+  UUIDv7, and every log line of the request carries `request_id`. An invalid
+  `LOG_LEVEL` fails startup; `server started` and `server stopped` lines
+  bracket the process.
 - Database: explicit goose migrations through `cmd/migrate`; the API never
   migrates on startup.
 - Auth: email/password, HS256 access tokens, rotating hashed refresh sessions,
@@ -263,7 +277,11 @@ Every generated Go app receives:
 The Rust base includes `src/response.rs` with success helpers, RFC 9457
 `ProblemDetails`, typed field errors, and automatic `instance`/`request_id`
 context. `src/error.rs` owns the application error and delegates HTTP mapping to
-the response layer. SQLx queries use compile-time macros with committed offline
+the response layer. `src/telemetry.rs` and `src/request_id.rs` implement the
+same log baseline as Go and Next.js: JSON lines on stdout, validated
+`X-Request-ID` on the request span so every line of a request carries
+`request_id`, a startup and a shutdown line, and an invalid `LOG_LEVEL` fails
+startup. SQLx queries use compile-time macros with committed offline
 metadata, and PostgreSQL-backed tests cover migrations and the auth flow. Rust
 overlays cover TOTP login/recovery, email
 verification/reset, Google OAuth, Redis dedupe, scheduler leadership, RabbitMQ

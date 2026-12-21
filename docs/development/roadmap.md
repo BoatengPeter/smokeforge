@@ -140,7 +140,16 @@ and shutdown lines, and request IDs are
 [smokeforge-registry#34](https://github.com/BoatengPeter/smokeforge-registry/issues/34);
 the request log line, redaction, and panic logging are
 [#35](https://github.com/BoatengPeter/smokeforge-registry/issues/35).
-In design: `observability` and `error-tracking:sentry`
+`observability` is done for Go (all four architectures,
+[smokeforge-registry#36](https://github.com/BoatengPeter/smokeforge-registry/issues/36)):
+API-only instrumentation in the bases, an SDK and OTLP/HTTP overlay, and a
+fake-receiver contract harness. Rust
+([#37](https://github.com/BoatengPeter/smokeforge-registry/issues/37)), Next.js
+([#38](https://github.com/BoatengPeter/smokeforge-registry/issues/38)), dependency
+spans ([#39](https://github.com/BoatengPeter/smokeforge-registry/issues/39)), and
+the local stack and alerts
+([#41](https://github.com/BoatengPeter/smokeforge-registry/issues/41)) follow.
+In design: `error-tracking:sentry`
 ([smokeforge-registry#33](https://github.com/BoatengPeter/smokeforge-registry/issues/33)).
 
 ## Guiding constraints

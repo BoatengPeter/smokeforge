@@ -179,6 +179,7 @@ pagination, Docker, and CI overlays are wired.
 | Validation | `go-playground/validator` 10.30.6 | Request boundary validation |
 | Config | `caarlos0/env` 11.4.2 | Typed env config; local `godotenv` |
 | Logging | Zap 1.28.0 | Log baseline (see Defaults) |
+| Telemetry | OpenTelemetry Go 1.48.0, contrib `instrumentation/runtime` 0.73.0 | API in every base; SDK and OTLP/HTTP export with `observability` |
 | Rate limiting | `golang.org/x/time` 0.16.0 | Bounded per-IP token buckets |
 | UUID | `google/uuid` 1.6.0 | UUIDv7 identifiers |
 | Postgres | 17 | Optional database overlay |
@@ -278,7 +279,7 @@ Every generated Go app receives:
 | `search-sync:rabbitmq` | Implemented | Queue-backed async indexing with worker retries and DLQ |
 | `sync:library` | Implemented | Go/Rust versioned Library API and desktop offline outbox with retries/manual conflicts |
 | `pagination` | Implemented | Signed HMAC cursors, offset helpers, caps, metadata |
-| `observability` | Designing | OTel traces and metrics over OTLP, linked to the log baseline; see [smokeforge-registry#33](https://github.com/BoatengPeter/smokeforge-registry/issues/33) |
+| `observability` | Go implemented; Rust and Next.js in progress | Variant-less. Go bases instrument against the OTel API (server span per request continuing `traceparent`, `http.server.request.duration`, `http.server.active_requests`, rate-limit and unknown-JSON-field counters, `trace_id`/`span_id` on log lines); the overlay adds the OTel Go 1.48 SDK, OTLP/HTTP export of traces and metrics, and Go runtime metrics. Export is off until `OTEL_EXPORTER_OTLP_ENDPOINT` is set; `OTEL_SDK_DISABLED` is honoured; sampler `parentbased_traceidratio`. See [smokeforge-registry#33](https://github.com/BoatengPeter/smokeforge-registry/issues/33) and [#36](https://github.com/BoatengPeter/smokeforge-registry/issues/36) |
 | `error-tracking:sentry` | Designing | Sentry for Go, Rust, and Next.js; see [smokeforge-registry#33](https://github.com/BoatengPeter/smokeforge-registry/issues/33) |
 
 ## Backend options — provisional

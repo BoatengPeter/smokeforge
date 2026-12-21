@@ -47,6 +47,7 @@ CLI tests: Go unit/integration/race, generated fixture build, cross-build matrix
 | UI system | shadcn/ui (CLI-generated) | Lucide icons |
 | Motion | 14.13.0 | Scroll reveals, reduced-motion support, interaction feedback |
 | Logging | Pino 10.4.0 | Server-side log baseline (see Defaults) |
+| Telemetry | OpenTelemetry JS API 1.10.0, SDK 3.2.0, OTLP/HTTP exporters 0.303.0 | API in the base; SDK and OTLP/HTTP export with `observability` |
 | ESLint | 9.39.5 | Flat config + `eslint-config-next` 16.4.6 |
 | Jest | 30.5.2 | `next/jest`, jsdom |
 | Testing Library | React 16.3.3; jest-dom 7.0.1 | Component tests |
@@ -279,7 +280,7 @@ Every generated Go app receives:
 | `search-sync:rabbitmq` | Implemented | Queue-backed async indexing with worker retries and DLQ |
 | `sync:library` | Implemented | Go/Rust versioned Library API and desktop offline outbox with retries/manual conflicts |
 | `pagination` | Implemented | Signed HMAC cursors, offset helpers, caps, metadata |
-| `observability` | Go and Rust implemented; Next.js in progress | Variant-less. Go and Rust bases instrument against the OTel API (server span per request continuing `traceparent`, `http.server.request.duration`, `http.server.active_requests`, rate-limit and unknown-JSON-field counters, `trace_id`/`span_id` on log lines); the overlay adds the OTel Go 1.48 SDK, OTLP/HTTP export of traces and metrics, and Go runtime metrics, or the OTel Rust 0.33 SDK with process CPU, memory, and open file descriptor metrics. Export is off until `OTEL_EXPORTER_OTLP_ENDPOINT` is set; `OTEL_SDK_DISABLED` is honoured; sampler `parentbased_traceidratio`. See [smokeforge-registry#33](https://github.com/BoatengPeter/smokeforge-registry/issues/33) [#36](https://github.com/BoatengPeter/smokeforge-registry/issues/36), and [#37](https://github.com/BoatengPeter/smokeforge-registry/issues/37) |
+| `observability` | Implemented for Go, Rust, and Next.js | Variant-less. Go, Rust, and Next.js bases instrument against the OTel API (server span per request continuing `traceparent`, `http.server.request.duration`, `http.server.active_requests`, rate-limit and unknown-JSON-field counters, `trace_id`/`span_id` on log lines); the overlay adds the OTel Go 1.48 SDK, OTLP/HTTP export of traces and metrics, and Go runtime metrics, or the OTel Rust 0.33 SDK with process CPU, memory, and open file descriptor metrics, or the OTel JS 3.2 SDK with Node.js event-loop metrics. Next.js has no rate-limit or unknown-JSON-field counters; its server-side fetches send `traceparent` to the configured API only, so one trace spans web and API. Export is off until `OTEL_EXPORTER_OTLP_ENDPOINT` is set; `OTEL_SDK_DISABLED` is honoured; sampler `parentbased_traceidratio`. See [smokeforge-registry#33](https://github.com/BoatengPeter/smokeforge-registry/issues/33) [#36](https://github.com/BoatengPeter/smokeforge-registry/issues/36), [#37](https://github.com/BoatengPeter/smokeforge-registry/issues/37), and [#38](https://github.com/BoatengPeter/smokeforge-registry/issues/38) |
 | `error-tracking:sentry` | Designing | Sentry for Go, Rust, and Next.js; see [smokeforge-registry#33](https://github.com/BoatengPeter/smokeforge-registry/issues/33) |
 
 ## Backend options — provisional

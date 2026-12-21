@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+
+	"github.com/BoatengPeter/smokeforge/internal/patch"
 )
 
 const (
@@ -52,6 +54,7 @@ type AppliedOverlay struct {
 	Files       map[string]string `json:"files"`
 	Markers     []string          `json:"markers"`
 	Env         []string          `json:"env,omitempty"`
+	Changes     []patch.Change    `json:"changes,omitempty"`
 }
 
 // Lock pins the registry and template checksums for reproducibility.
@@ -70,7 +73,14 @@ type RegistryLock struct {
 	ArchiveSHA256 string `json:"archiveSHA256"`
 }
 
-// WriteState writes both project state files atomically, one file at a time.
+const (
+	schemaBasic = 1
+	// schemaChanges is the first version whose overlays can hold changes.
+	schemaChanges = 2
+)
+
+// WriteState writes both project state files atomically, one file at a time. It
+// sets the schema version to the lowest one that can hold the state.
 func WriteState(dir string, state *State, lock *Lock) error {
 	if err := state.Validate(); err != nil {
 		return err
@@ -78,6 +88,14 @@ func WriteState(dir string, state *State, lock *Lock) error {
 
 	if err := lock.Validate(); err != nil {
 		return err
+	}
+
+	state.SchemaVersion = schemaBasic
+
+	for _, applied := range state.Applied {
+		if len(applied.Changes) > 0 {
+			state.SchemaVersion = schemaChanges
+		}
 	}
 
 	if err := writeJSON(filepath.Join(dir, StateFile), state); err != nil {
@@ -93,8 +111,15 @@ func WriteState(dir string, state *State, lock *Lock) error {
 
 // LoadState reads and validates the project state file.
 func LoadState(dir string) (*State, error) {
+	path := filepath.Join(dir, StateFile)
+
+	// The version comes first: a newer schema has fields this one would reject.
+	if err := checkSchemaVersion(path); err != nil {
+		return nil, err
+	}
+
 	var state State
-	if err := readJSON(filepath.Join(dir, StateFile), &state); err != nil {
+	if err := readJSON(path, &state); err != nil {
 		return nil, fmt.Errorf("load project state: %w", err)
 	}
 
@@ -103,6 +128,32 @@ func LoadState(dir string) (*State, error) {
 	}
 
 	return &state, nil
+}
+
+func checkSchemaVersion(path string) error {
+	//nolint:gosec // path is the project state file under a validated project directory.
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return fmt.Errorf("load project state: %w", err)
+	}
+
+	var header struct {
+		SchemaVersion int `json:"schemaVersion"`
+	}
+
+	if err := json.Unmarshal(data, &header); err != nil {
+		return fmt.Errorf("load project state: parse %q: %w", path, err)
+	}
+
+	if header.SchemaVersion > schemaChanges {
+		return fmt.Errorf(
+			"project state uses schemaVersion %d, but this smokeforge reads up to %d; update smokeforge",
+			header.SchemaVersion,
+			schemaChanges,
+		)
+	}
+
+	return nil
 }
 
 // LoadLock reads and validates the project lockfile.
@@ -121,8 +172,10 @@ func LoadLock(dir string) (*Lock, error) {
 
 // Validate checks the state schema and required fields.
 func (s *State) Validate() error {
-	if s.SchemaVersion != 1 {
-		return fmt.Errorf("unsupported state schemaVersion %d: expected 1", s.SchemaVersion)
+	if s.SchemaVersion < schemaBasic || s.SchemaVersion > schemaChanges {
+		return fmt.Errorf(
+			"unsupported state schemaVersion %d: expected %d to %d", s.SchemaVersion, schemaBasic, schemaChanges,
+		)
 	}
 
 	if s.Name == "" {

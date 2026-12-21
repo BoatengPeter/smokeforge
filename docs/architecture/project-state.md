@@ -79,6 +79,24 @@ Notes:
   hashed because it contains local secrets.
 - `markers` lists the begin/end marker names inserted, enabling exact removal.
 - `env` lists environment keys contributed by the overlay.
+- `changes` lists what `addDependency`, `patchJSON`, `patchYAML`, and `patchTOML`
+  did, one entry per value, so `remove` can restore it
+  ([ADR-0005](../adr/0005-reversible-structured-patches.md)):
+
+  ```json
+  {
+    "file": "go.mod",
+    "path": ["github.com/redis/go-redis/v9"],
+    "before": null,
+    "after": { "value": "v9.23.0" }
+  }
+  ```
+
+  `before` is `null` when the value did not exist, and `after` when it was deleted.
+  `append` marks an added list element, and `parents` counts the objects that were
+  created above the value. Changes to a file that the overlay added itself are not
+  recorded.
+- `schemaVersion` is `2` when any overlay has `changes`, and `1` otherwise.
 - `rootFeatures` target the repository root rather than a specific app.
 
 ## `.smokeforge.lock.json`
@@ -113,10 +131,13 @@ Before `add` or `remove` mutates anything (implemented):
 1. Load state and lock.
 2. For every file the operation would touch, compare the current SHA-256 with
    the hash recorded at generation (or after the last successful mutation).
+   A file that overlays changed only through recorded `changes` is compared by
+   those values instead, so `go mod tidy` or a formatter is not drift.
 3. Classify: unchanged, modified, deleted, or newly created at an overlapping
    path.
 4. If drift exists:
-   - `add`: refuse and report the paths; `--force` proceeds and preserves edits;
+   - `add`: refuse and report the paths; `--force` proceeds and preserves edits (a
+     recorded value that was changed by hand still blocks `remove`);
    - `remove`: always refuse;
    - `doctor`: reports drift read-only and fails.
 5. `.env` is intentionally excluded from drift because it holds local secrets.

@@ -145,6 +145,7 @@ func recordApplications(req Request, build targetBuild) ([]project.AppliedOverla
 			Files:       files,
 			Markers:     markers,
 			Env:         envKeys,
+			Changes:     application.Changes,
 		})
 	}
 

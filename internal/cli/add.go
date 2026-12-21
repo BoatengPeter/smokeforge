@@ -67,6 +67,9 @@ func printMutation(
 		tui.Field("Changed", strings.Join(changed, ", ")),
 		tui.Field("Features", features),
 	}
+	if len(result.Refresh) > 0 {
+		lines = append(lines, tui.Field("Run next", strings.Join(result.Refresh, ", ")))
+	}
 
 	_, err := fmt.Fprintln(out, tui.Box(title, lines))
 

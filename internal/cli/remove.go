@@ -16,8 +16,9 @@ func newRemoveCmd(opts *options) *cobra.Command {
 		Long: `Revert feature overlays from a generated project.
 
 Removal is refused when another active feature requires the target. Use
---cascade to remove the dependent features first. Overlays that patch package
-dependencies may still require manual removal.`,
+--cascade to remove the dependent features first. Dependencies and settings that
+the feature added are reverted too, unless they were changed by hand. Features
+added by an older smokeforge may still require manual removal.`,
 		Example: `  smokeforge remove analytics --project-dir my-app
   smokeforge remove database --cascade --project-dir my-app`,
 		Args: cobra.MinimumNArgs(1),

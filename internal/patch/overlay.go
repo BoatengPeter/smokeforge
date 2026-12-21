@@ -246,7 +246,7 @@ func validateDocumentPatch(file, operation, pathValue string) error {
 	}
 
 	switch operation {
-	case "set", "merge", "append", "delete":
+	case "set", "merge", opAppend, opDelete:
 	default:
 		return fmt.Errorf("patch operation %q must be set, merge, append, or delete", operation)
 	}
@@ -298,6 +298,9 @@ type Applied struct {
 	Files   []string
 	Markers []string
 	Env     []Env
+	// Changes records what structured operations did, except to files that the
+	// overlay added itself: removal deletes those.
+	Changes []Change
 }
 
 // Apply executes an overlay against a staged project tree. Paths are
@@ -355,19 +358,13 @@ func applyOp(
 	case op.InsertAfter != nil:
 		return applyInsert(root, overlay, opts, op.InsertAfter, false, applied)
 	case op.PatchJSON != nil:
-		return applyDocumentPatch(root, opts.Renderer, op.PatchJSON.File, func(data []byte) ([]byte, error) {
-			return patchJSON(data, op.PatchJSON.Op, op.PatchJSON.Path, op.PatchJSON.Value)
-		}, applied)
+		return applyDocumentPatch(root, overlay, opts.Renderer, documentPatch(*op.PatchJSON), patchJSON, applied)
 	case op.PatchYAML != nil:
-		return applyDocumentPatch(root, opts.Renderer, op.PatchYAML.File, func(data []byte) ([]byte, error) {
-			return patchYAML(data, op.PatchYAML.Op, op.PatchYAML.Path, op.PatchYAML.Value)
-		}, applied)
+		return applyDocumentPatch(root, overlay, opts.Renderer, documentPatch(*op.PatchYAML), patchYAML, applied)
 	case op.PatchTOML != nil:
-		return applyDocumentPatch(root, opts.Renderer, op.PatchTOML.File, func(data []byte) ([]byte, error) {
-			return patchTOML(data, op.PatchTOML.Op, op.PatchTOML.Path, op.PatchTOML.Value)
-		}, applied)
+		return applyDocumentPatch(root, overlay, opts.Renderer, documentPatch(*op.PatchTOML), patchTOML, applied)
 	case op.AddDependency != nil:
-		return applyDependency(root, opts.Renderer, op.AddDependency, applied)
+		return applyDependency(root, overlay, opts.Renderer, op.AddDependency, applied)
 	case op.Env != nil:
 		applied.Env = append(applied.Env, *op.Env)
 
@@ -512,16 +509,25 @@ func applyInsert(
 	return nil
 }
 
+// documentPatch is the common form of the JSON, YAML, and TOML patches.
+type documentPatch struct {
+	File  string
+	Op    string
+	Path  string
+	Value any
+}
+
 func applyDocumentPatch(
 	root *os.Root,
+	overlay *Overlay,
 	renderer *render.Renderer,
-	file string,
-	patch func([]byte) ([]byte, error),
+	op documentPatch,
+	patch func(data []byte, operation, pathValue string, value any) ([]byte, error),
 	applied *Applied,
 ) error {
-	target, err := renderer.RenderPath(file)
+	target, err := renderer.RenderPath(op.File)
 	if err != nil {
-		return fmt.Errorf("render patch file %q: %w", file, err)
+		return fmt.Errorf("render patch file %q: %w", op.File, err)
 	}
 
 	data, mode, err := readFile(root, target)
@@ -529,22 +535,77 @@ func applyDocumentPatch(
 		return err
 	}
 
-	updated, err := patch(data)
+	updated, err := patch(data, op.Op, op.Path, op.Value)
 	if err != nil {
 		return fmt.Errorf("patch %q: %w", target, err)
 	}
 
-	if err := writeFile(root, target, updated, mode); err != nil {
+	change, err := documentEdit(target, op.Op, op.Path, op.Value)
+	if err != nil {
+		return fmt.Errorf("patch %q: %w", target, err)
+	}
+
+	return commitEdit(root, overlay, renderer, change, data, updated, mode, applied)
+}
+
+// commitEdit writes an edited file and records what the edit changed.
+func commitEdit(
+	root *os.Root,
+	overlay *Overlay,
+	renderer *render.Renderer,
+	change *edit,
+	before, after []byte,
+	mode os.FileMode,
+	applied *Applied,
+) error {
+	own, err := overlay.adds(renderer, change.file)
+	if err != nil {
 		return err
 	}
 
-	applied.Files = appendUnique(applied.Files, target)
+	if !own {
+		changes, err := change.record(before, after)
+		if err != nil {
+			return fmt.Errorf("patch %q: %w", change.file, err)
+		}
+
+		applied.Changes = append(applied.Changes, changes...)
+	}
+
+	if err := writeFile(root, change.file, after, mode); err != nil {
+		return err
+	}
+
+	applied.Files = appendUnique(applied.Files, change.file)
 
 	return nil
 }
 
+// adds reports whether the overlay adds the file itself.
+func (o *Overlay) adds(renderer *render.Renderer, target string) (bool, error) {
+	for _, op := range o.Ops {
+		if op.AddFiles == nil {
+			continue
+		}
+
+		for _, file := range *op.AddFiles {
+			dest, err := renderer.RenderPath(file.Dest)
+			if err != nil {
+				return false, fmt.Errorf("render overlay destination %q: %w", file.Dest, err)
+			}
+
+			if dest == target {
+				return true, nil
+			}
+		}
+	}
+
+	return false, nil
+}
+
 func applyDependency(
 	root *os.Root,
+	overlay *Overlay,
 	renderer *render.Renderer,
 	dependency *Dependency,
 	applied *Applied,
@@ -570,13 +631,7 @@ func applyDependency(
 		return err
 	}
 
-	if err := writeFile(root, target, updated, mode); err != nil {
-		return err
-	}
-
-	applied.Files = appendUnique(applied.Files, target)
-
-	return nil
+	return commitEdit(root, overlay, renderer, dependencyEdit(target, dependency), data, updated, mode, applied)
 }
 
 func readFile(root *os.Root, target string) ([]byte, os.FileMode, error) {

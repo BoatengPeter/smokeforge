@@ -142,7 +142,7 @@ func checkProject(dir string, requested bool) (doctorCheck, bool) {
 	if len(drifts) > 0 {
 		paths := make([]string, 0, len(drifts))
 		for _, drift := range drifts {
-			paths = append(paths, drift.Path)
+			paths = append(paths, drift.String())
 		}
 
 		return doctorCheck{

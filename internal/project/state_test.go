@@ -126,15 +126,15 @@ func TestLoadStateRejectsUnsupportedSchema(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(
 		filepath.Join(dir, StateFile),
-		[]byte(`{"schemaVersion": 2}`),
+		[]byte(`{"schemaVersion": 3, "fromTheFuture": true}`),
 		0o600,
 	); err != nil {
 		t.Fatal(err)
 	}
 
 	_, err := LoadState(dir)
-	if err == nil || !strings.Contains(err.Error(), "schemaVersion") {
-		t.Fatalf("error = %v, want schemaVersion error", err)
+	if err == nil || !strings.Contains(err.Error(), "schemaVersion 3") {
+		t.Fatalf("error = %v, want one that names schemaVersion 3", err)
 	}
 }
 

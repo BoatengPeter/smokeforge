@@ -13,6 +13,11 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+const (
+	opAppend = "append"
+	opDelete = "delete"
+)
+
 func patchJSON(data []byte, operation, pathValue string, value any) ([]byte, error) {
 	var document any
 	if err := json.Unmarshal(data, &document); err != nil {
@@ -54,9 +59,9 @@ func patchYAML(data []byte, operation, pathValue string, value any) ([]byte, err
 		err = yamlSet(root, segments, value)
 	case "merge":
 		err = yamlMerge(root, segments, value)
-	case "append":
+	case opAppend:
 		err = yamlAppend(root, segments, value)
-	case "delete":
+	case opDelete:
 		err = yamlDelete(root, segments)
 	default:
 		err = fmt.Errorf("unknown operation %q", operation)
@@ -66,12 +71,16 @@ func patchYAML(data []byte, operation, pathValue string, value any) ([]byte, err
 		return nil, err
 	}
 
+	return encodeYAML(&document)
+}
+
+func encodeYAML(document *yaml.Node) ([]byte, error) {
 	var buf bytes.Buffer
 
 	encoder := yaml.NewEncoder(&buf)
 	encoder.SetIndent(2)
 
-	if err := encoder.Encode(&document); err != nil {
+	if err := encoder.Encode(document); err != nil {
 		return nil, fmt.Errorf("encode yaml: %w", err)
 	}
 
@@ -122,9 +131,9 @@ func applyTreePatch(root any, operation, pathValue string, value any) (any, erro
 		return setTree(root, segments, value)
 	case "merge":
 		return mergeTree(root, segments, value)
-	case "append":
+	case opAppend:
 		return appendTree(root, segments, value)
-	case "delete":
+	case opDelete:
 		return deleteTree(root, segments)
 	default:
 		return nil, fmt.Errorf("unknown operation %q", operation)

@@ -12,6 +12,8 @@ parts of the system.
 - [ADR-0003](0003-docker-and-ci-opt-in.md) — Docker and CI are opt-in overlays.
 - [ADR-0004](0004-telemetry-leaves-by-stdout-and-otlp.md) — telemetry leaves
   generated apps by stdout logs and OTLP push only.
+- [ADR-0005](0005-reversible-structured-patches.md) — record structured changes so
+  `remove` can reverse them.
 
 ## Format
 

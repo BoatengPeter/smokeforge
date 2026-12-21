@@ -8,6 +8,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/BoatengPeter/smokeforge/internal/render"
@@ -20,43 +21,63 @@ type RemoveOptions struct {
 	Renderer   *render.Renderer
 }
 
-// CheckRemovable rejects overlays whose operations cannot be reversed safely.
-func CheckRemovable(overlay *Overlay) error {
+// CheckRemovable rejects an overlay with a structured operation that cannot be
+// reversed, because nothing was recorded when the overlay was applied. An
+// operation on a file that the overlay adds needs no record.
+func CheckRemovable(overlay *Overlay, renderer *render.Renderer, changes []Change) error {
 	for index, op := range overlay.Ops {
-		switch {
-		case op.PatchJSON != nil:
-			return nonReversible(overlay.ID, index, "patchJSON")
-		case op.PatchYAML != nil:
-			return nonReversible(overlay.ID, index, "patchYAML")
-		case op.PatchTOML != nil:
-			return nonReversible(overlay.ID, index, "patchTOML")
-		case op.AddDependency != nil:
-			return nonReversible(overlay.ID, index, "addDependency")
+		operation, file := op.structured()
+		if operation == "" {
+			continue
+		}
+
+		target, err := renderer.RenderPath(file)
+		if err != nil {
+			return fmt.Errorf("render patch file %q: %w", file, err)
+		}
+
+		own, err := overlay.adds(renderer, target)
+		if err != nil {
+			return err
+		}
+
+		if !own && !slices.ContainsFunc(changes, func(change Change) bool { return change.File == target }) {
+			return fmt.Errorf(
+				"overlay %q: op %d (%s) changed %q before smokeforge recorded such changes; remove it manually",
+				overlay.ID,
+				index,
+				operation,
+				target,
+			)
 		}
 	}
 
 	return nil
 }
 
-func nonReversible(overlayID string, index int, operation string) error {
-	return fmt.Errorf(
-		"overlay %q: op %d uses non-reversible operation %q; remove it manually",
-		overlayID,
-		index,
-		operation,
-	)
+// structured returns the name and file of an operation on a structured file, and
+// empty strings for any other operation.
+func (o Op) structured() (string, string) {
+	switch {
+	case o.PatchJSON != nil:
+		return "patchJSON", o.PatchJSON.File
+	case o.PatchYAML != nil:
+		return "patchYAML", o.PatchYAML.File
+	case o.PatchTOML != nil:
+		return "patchTOML", o.PatchTOML.File
+	case o.AddDependency != nil:
+		return "addDependency", o.AddDependency.File
+	default:
+		return "", ""
+	}
 }
 
 // Remove reverts a reversible overlay in reverse operation order. Marker blocks
 // are excised idempotently and overlay files are deleted, with the directories
-// that this leaves empty. Environment keys are handled by the caller because
-// they span shared env files.
+// that this leaves empty. The caller handles environment keys, which span shared
+// env files, and structured operations, with ReverseChanges.
 func Remove(ctx context.Context, overlay *Overlay, opts RemoveOptions) error {
 	if err := overlay.Validate(); err != nil {
-		return err
-	}
-
-	if err := CheckRemovable(overlay); err != nil {
 		return err
 	}
 
@@ -170,10 +191,8 @@ func removeOp(root *os.Root, overlay *Overlay, opts RemoveOptions, op Op) error 
 		return removeInsert(root, overlay, opts, op.InsertBefore)
 	case op.InsertAfter != nil:
 		return removeInsert(root, overlay, opts, op.InsertAfter)
-	case op.Env != nil:
-		return nil
 	default:
-		return nonReversible(overlay.ID, 0, "unknown")
+		return nil
 	}
 }
 

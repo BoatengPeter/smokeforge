@@ -440,22 +440,205 @@ func TestAddRollsBackOnFailure(t *testing.T) {
 	}
 }
 
-func TestRemoveRejectsNonReversibleOverlay(t *testing.T) {
+const moduleB = "example.com/b"
+
+// dependencyProject generates a project whose metrics overlay adds a Go module.
+func dependencyProject(t *testing.T) (string, *registry.Result) {
+	t.Helper()
+
+	_, registryDir := fixture(t)
+	writeFile(t, filepath.Join(registryDir, "overlays", metricsFeature, "basic", "overlay.yaml"),
+		metricsOverlayYAML+"  - addDependency: {file: go.mod, module: "+moduleB+", version: v1.2.3}\n")
+
+	loaded, err := registry.Load(t.Context(), registry.Options{Source: registryDir})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	plan, err := resolve.Resolve(loaded.Manifest, loaded.Dir, resolve.Selection{
+		Name:      "Acme App",
+		Kind:      "backend",
+		Stack:     "test/plain",
+		Features:  []string{metricsFeature},
+		Variables: map[string]string{"module_path": "example.com/acme"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	target := filepath.Join(t.TempDir(), "app")
+	if _, err := Generate(t.Context(), Request{Registry: loaded, Plan: plan, Target: target, NoGit: true}); err != nil {
+		t.Fatal(err)
+	}
+
+	return target, loaded
+}
+
+// tidiedGoMod is what the go command makes of the generated go.mod: grouped,
+// with an indirect module, and with its own toolchain line.
+const tidiedGoMod = `module example.com/acme
+
+go 1.26
+
+toolchain go1.26.12
+
+require (
+	example.com/b v1.2.3
+	example.com/mine v0.1.0
+)
+
+require example.com/c v0.9.0 // indirect
+`
+
+func TestRemoveReversesDependencyAfterTidy(t *testing.T) {
+	t.Parallel()
+
+	target, reg := dependencyProject(t)
+	goMod := filepath.Join(target, "go.mod")
+
+	state, err := project.LoadState(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if state.SchemaVersion != 2 {
+		t.Errorf("schemaVersion = %d, want 2 once changes are recorded", state.SchemaVersion)
+	}
+
+	writeFile(t, goMod, tidiedGoMod)
+
+	if _, err := Add(t.Context(), AddRequest{
+		ProjectDir: target, Registry: reg, Features: []string{"logging"},
+	}); err != nil {
+		t.Fatalf("add after tidy: %v", err)
+	}
+
+	result, err := Remove(t.Context(), RemoveRequest{
+		ProjectDir: target, Registry: reg, Features: []string{metricsFeature},
+	})
+	if err != nil {
+		t.Fatalf("remove after tidy: %v", err)
+	}
+
+	got := string(mustReadFile(t, goMod))
+	if strings.Contains(got, moduleB) || !strings.Contains(got, "example.com/mine v0.1.0") {
+		t.Errorf("go.mod after removal:\n%s", got)
+	}
+
+	if len(result.Refresh) != 1 || result.Refresh[0] != "go mod tidy" {
+		t.Errorf("refresh = %v, want go mod tidy", result.Refresh)
+	}
+}
+
+func TestRemoveRefusesChangedDependency(t *testing.T) {
+	t.Parallel()
+
+	target, reg := dependencyProject(t)
+	goMod := filepath.Join(target, "go.mod")
+	edited := strings.Replace(string(mustReadFile(t, goMod)), "v1.2.3", "v1.3.0", 1)
+	writeFile(t, goMod, edited)
+
+	_, err := Remove(t.Context(), RemoveRequest{
+		ProjectDir: target, Registry: reg, Features: []string{metricsFeature},
+	})
+	if err == nil {
+		t.Fatal("removed a dependency whose version was changed by hand")
+	}
+
+	for _, want := range []string{"go.mod", moduleB, "v1.2.3", "v1.3.0"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q does not name %q", err, want)
+		}
+	}
+
+	mustReadFile(t, filepath.Join(target, "internal", metricsFeature, "metrics.go"))
+
+	if got := string(mustReadFile(t, goMod)); got != edited {
+		t.Errorf("go.mod changed despite the refusal:\n%s", got)
+	}
+}
+
+func TestRemoveRestoresDependencyOnFailure(t *testing.T) {
+	t.Parallel()
+
+	target, reg := dependencyProject(t)
+	before := string(mustReadFile(t, filepath.Join(target, "go.mod")))
+
+	// The architecture map is written last, and cannot replace a directory.
+	architecture := filepath.Join(target, "ARCHITECTURE.md")
+	if err := os.Remove(architecture); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.Mkdir(architecture, 0o750); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := Remove(t.Context(), RemoveRequest{
+		ProjectDir: target, Registry: reg, Features: []string{metricsFeature},
+	}); err == nil {
+		t.Fatal("remove succeeded, want a failure")
+	}
+
+	if got := string(mustReadFile(t, filepath.Join(target, "go.mod"))); got != before {
+		t.Errorf("go.mod was not restored:\n%s", got)
+	}
+}
+
+func TestRemoveRefusesOverlayAppliedWithoutRecord(t *testing.T) {
+	t.Parallel()
+
+	target, reg := dependencyProject(t)
+
+	// A project from an older CLI has no record of what the overlay changed.
+	state, err := project.LoadState(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	lock, err := project.LoadLock(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	state.Applied[0].Changes = nil
+	if err := project.WriteState(target, state, lock); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = Remove(t.Context(), RemoveRequest{
+		ProjectDir: target, Registry: reg, Features: []string{metricsFeature},
+	})
+	if err == nil || !strings.Contains(err.Error(), "remove it manually") {
+		t.Fatalf("error = %v, want a manual-removal error", err)
+	}
+
+	mustReadFile(t, filepath.Join(target, "internal", metricsFeature, "metrics.go"))
+}
+
+func TestRemoveOverlayThatPatchesItsOwnFile(t *testing.T) {
 	t.Parallel()
 
 	target, reg := projectWithFeatures(t, []string{"config"})
+	config := filepath.Join(target, "config.yaml")
+	generated := string(mustReadFile(t, config))
+	request := RemoveRequest{ProjectDir: target, Registry: &reg, Features: []string{"config"}}
 
-	_, err := Remove(t.Context(), RemoveRequest{
-		ProjectDir: target,
-		Registry:   &reg,
-		Features:   []string{"config"},
-	})
-	if err == nil || !strings.Contains(err.Error(), "non-reversible") {
-		t.Fatalf("error = %v, want non-reversible error", err)
+	// Removal deletes this file, so any edit to it counts as drift.
+	writeFile(t, config, generated+"mine: true\n")
+
+	if _, err := Remove(t.Context(), request); err == nil {
+		t.Fatal("deleted a file with the user's edits")
 	}
 
-	if _, statErr := os.Stat(filepath.Join(target, "config.yaml")); statErr != nil {
-		t.Fatalf("config.yaml was removed despite refusal: %v", statErr)
+	writeFile(t, config, generated)
+
+	if _, err := Remove(t.Context(), request); err != nil {
+		t.Fatalf("remove: %v", err)
+	}
+
+	if _, err := os.Stat(config); !os.IsNotExist(err) {
+		t.Errorf("config.yaml still exists: %v", err)
 	}
 }
 

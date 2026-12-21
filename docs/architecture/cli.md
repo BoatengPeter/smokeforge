@@ -165,9 +165,15 @@ smokeforge remove <feature[:variant]>... [--project-dir <dir>] [--cascade]
   - files added by overlays (deleted, with the directories this leaves empty;
     a directory that still holds anything is kept),
   - marked insertion blocks (excised),
-  - env keys contributed by the overlay (removed from `.env` and `.env.example`).
-- Refuses overlays containing `patchJSON`, `patchYAML`, `patchTOML`, or
-  `addDependency` with a manual-removal message.
+  - env keys contributed by the overlay (removed from `.env` and `.env.example`),
+  - dependencies and patched JSON, YAML, and TOML values (restored to what they
+    were; a value that another feature also set stays until that one goes).
+- Refuses when one of those values was changed by hand, and names the file, the
+  key, and both values. Nothing is removed.
+- Refuses features whose dependencies or patches were applied by a CLI that did not
+  record them, with a manual-removal message.
+- Prints the command that updates the lockfile, such as `go mod tidy`, when a
+  dependency manifest changed. It does not run it.
 - Backs up all impacted files, with their directories' permissions, removes in
   reverse application order, rehashes remaining overlays, updates state/lock, and
   restores on failure.

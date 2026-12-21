@@ -123,7 +123,7 @@ func addPythonDependency(data []byte, module, version string) ([]byte, error) {
 		return nil, errors.New("pyproject.toml is missing the project table")
 	}
 
-	entry := module + "==" + version
+	entry := pythonRequirement(module, version)
 
 	dependencies := make([]any, 0, 4)
 
@@ -151,6 +151,10 @@ func addPythonDependency(data []byte, module, version string) ([]byte, error) {
 	}
 
 	return out, nil
+}
+
+func pythonRequirement(module, version string) string {
+	return module + "==" + version
 }
 
 func addCargoDependency(data []byte, module, version string, features []string) ([]byte, error) {

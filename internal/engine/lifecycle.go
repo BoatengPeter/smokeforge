@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -40,6 +41,9 @@ type MutationResult struct {
 	Lock       *project.Lock
 	Added      []string
 	Removed    []string
+	// Refresh lists the commands that bring lockfiles in line with the manifests
+	// that a removal changed.
+	Refresh []string
 }
 
 // DriftError reports local edits that block a mutation.
@@ -51,7 +55,7 @@ type DriftError struct {
 func (e *DriftError) Error() string {
 	paths := make([]string, 0, len(e.Drifts))
 	for _, drift := range e.Drifts {
-		paths = append(paths, drift.Path)
+		paths = append(paths, drift.String())
 	}
 
 	return "project files have drifted from generated state: " + strings.Join(paths, ", ")
@@ -202,6 +206,7 @@ type preparedRemove struct {
 	indexes       []int
 	touched       []string
 	envKeys       []string
+	reversed      map[string][]byte
 }
 
 // Remove reverts reversible overlays in reverse application order and updates
@@ -281,6 +286,13 @@ func prepareRemove(req RemoveRequest) (*preparedRemove, error) {
 		return nil, err
 	}
 
+	reversed, err := reverseChanges(pc, indexes)
+	if err != nil {
+		return nil, err
+	}
+
+	touched = slices.AppendSeq(touched, maps.Keys(reversed))
+
 	return &preparedRemove{
 		pc:            pc,
 		remainingPlan: remainingPlan,
@@ -290,6 +302,7 @@ func prepareRemove(req RemoveRequest) (*preparedRemove, error) {
 		indexes:       indexes,
 		touched:       touched,
 		envKeys:       envKeys,
+		reversed:      reversed,
 	}, nil
 }
 
@@ -303,8 +316,9 @@ func prepareRemovalArtifacts(
 		return nil, nil, nil, err
 	}
 
-	for _, overlay := range plans {
-		if err := patch.CheckRemovable(overlay.Overlay); err != nil {
+	for position, overlay := range plans {
+		changes := pc.state.Applied[indexes[position]].Changes
+		if err := patch.CheckRemovable(overlay.Overlay, pc.renderer, changes); err != nil {
 			return nil, nil, nil, err
 		}
 	}
@@ -334,6 +348,12 @@ func applyRemovedFeatures(
 	result *MutationResult,
 ) error {
 	pc := prepared.pc
+
+	if err := writeReversed(pc.root, prepared.reversed); err != nil {
+		return err
+	}
+
+	result.Refresh = refreshCommands(pc.root, prepared.reversed)
 
 	sorted := slices.Clone(prepared.indexes)
 	slices.Sort(sorted)
@@ -376,6 +396,70 @@ func applyRemovedFeatures(
 	}
 
 	return project.WriteState(pc.root, pc.state, pc.lock)
+}
+
+// reverseChanges computes the structured files without the changes of the
+// overlays at indexes, and hands shared values to the overlays that stay.
+func reverseChanges(pc *projectContext, indexes []int) (map[string][]byte, error) {
+	applied := make([][]patch.Change, 0, len(pc.state.Applied))
+	for _, overlay := range pc.state.Applied {
+		applied = append(applied, overlay.Changes)
+	}
+
+	return patch.ReverseChanges(pc.root, applied, indexes)
+}
+
+func writeReversed(root string, files map[string][]byte) error {
+	handle, err := os.OpenRoot(root)
+	if err != nil {
+		return fmt.Errorf("open project root: %w", err)
+	}
+
+	defer func() {
+		_ = handle.Close()
+	}()
+
+	for _, file := range slices.Sorted(maps.Keys(files)) {
+		// The file exists, so it keeps its own permissions.
+		if err := handle.WriteFile(filepath.FromSlash(file), files[file], 0o644); err != nil {
+			return fmt.Errorf("write %q: %w", file, err)
+		}
+	}
+
+	return nil
+}
+
+// refreshCommands names the command that updates the lockfile of each changed
+// dependency manifest. smokeforge does not run package managers itself.
+func refreshCommands(root string, files map[string][]byte) []string {
+	commands := make([]string, 0, len(files))
+
+	for _, file := range slices.Sorted(maps.Keys(files)) {
+		switch strings.ToLower(filepath.Base(file)) {
+		case "go.mod":
+			commands = append(commands, "go mod tidy")
+		case "cargo.toml":
+			commands = append(commands, "cargo check")
+		case "package.json":
+			commands = append(commands, nodeInstallCommand(root))
+		}
+	}
+
+	return commands
+}
+
+func nodeInstallCommand(root string) string {
+	for _, manager := range []struct{ lockfile, command string }{
+		{lockfile: "package-lock.json", command: "npm install"},
+		{lockfile: "yarn.lock", command: "yarn install"},
+		{lockfile: "bun.lock", command: "bun install"},
+	} {
+		if _, err := os.Stat(filepath.Join(root, manager.lockfile)); err == nil {
+			return manager.command
+		}
+	}
+
+	return "pnpm install"
 }
 
 func loadProjectContext(projectDir string) (*projectContext, error) {
@@ -680,6 +764,7 @@ func applyOverlayPlans(
 			Files:     applied.Files,
 			Markers:   applied.Markers,
 			Env:       applied.Env,
+			Changes:   applied.Changes,
 		})
 		envEntries = append(envEntries, applied.Env...)
 	}
@@ -713,6 +798,7 @@ func buildAppliedOverlay(
 		Files:       files,
 		Markers:     markers,
 		Env:         envKeys,
+		Changes:     application.Changes,
 	}, nil
 }
 

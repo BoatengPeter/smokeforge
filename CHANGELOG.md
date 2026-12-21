@@ -6,6 +6,21 @@ semantic versioning with pre-1.0 releases using `v0.x.y`.
 
 ## [Unreleased]
 
+### Added
+
+- `smokeforge remove` reverses dependencies and patched JSON, YAML, and TOML values,
+  for features added with this version or later. It restores prior values, keeps
+  what another feature still uses, and refuses values changed by hand.
+
+### Changed
+
+- `add`, `remove`, and `doctor` compare dependency manifests and patched files by the
+  values that features set, so `go mod tidy` or a formatter no longer counts as
+  drift.
+- Projects with recorded values use `schemaVersion: 2` in `.smokeforge.json`. Older
+  versions of smokeforge refuse them with `unknown field "changes"`; everyone who
+  works on the project needs this version.
+
 ### Fixed
 
 - `smokeforge remove` deletes the directories that removing a feature's files

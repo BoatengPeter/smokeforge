@@ -64,7 +64,7 @@ func TestCheckRemovable(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		if err := CheckRemovable(overlay); err != nil {
+		if err := CheckRemovable(overlay, render.New("app", nil), nil); err != nil {
 			t.Fatalf("check removable: %v", err)
 		}
 	})
@@ -78,8 +78,8 @@ func TestCheckRemovable(t *testing.T) {
 				{PatchJSON: &JSONPatch{File: "package.json", Op: "set", Path: "x", Value: 1}},
 			},
 		}
-		if err := CheckRemovable(overlay); err == nil || !strings.Contains(err.Error(), "non-reversible") {
-			t.Fatalf("error = %v, want non-reversible", err)
+		if err := CheckRemovable(overlay, render.New("app", nil), nil); err == nil || !strings.Contains(err.Error(), "remove it manually") {
+			t.Fatalf("error = %v, want a manual-removal error", err)
 		}
 	})
 
@@ -92,8 +92,8 @@ func TestCheckRemovable(t *testing.T) {
 				{AddDependency: &Dependency{File: "go.mod", Module: "x", Version: "v1"}},
 			},
 		}
-		if err := CheckRemovable(overlay); err == nil || !strings.Contains(err.Error(), "non-reversible") {
-			t.Fatalf("error = %v, want non-reversible", err)
+		if err := CheckRemovable(overlay, render.New("app", nil), nil); err == nil || !strings.Contains(err.Error(), "remove it manually") {
+			t.Fatalf("error = %v, want a manual-removal error", err)
 		}
 	})
 }

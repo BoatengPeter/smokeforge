@@ -250,10 +250,13 @@ Automatic removal is limited to:
 - `addFiles`
 - `insertBefore` / `insertAfter`
 - `env`
+- `addDependency`
+- `patchJSON` / `patchYAML` / `patchTOML`
 
-Overlays containing `patchJSON`, `patchYAML`, `patchTOML`, or `addDependency` are
-refused with a manual-removal message because their inverse operations are not
-recorded yet. Removal runs in reverse application order inside a backup-protected
+The last two restore the values recorded in `.smokeforge.json` when the overlay was
+applied. Removal refuses when one of them was changed by hand, or when an older CLI
+applied the overlay without recording them. An overlay must not replace a TOML or
+YAML date, which cannot be recorded. Removal runs in reverse application order inside a backup-protected
 transaction.
 
 ## Authoring checklist

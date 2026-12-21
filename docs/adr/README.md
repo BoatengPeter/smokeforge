@@ -10,6 +10,8 @@ parts of the system.
 - [ADR-0002](0002-nextjs-template-defaults.md) — Next.js template defaults and
   agent skills.
 - [ADR-0003](0003-docker-and-ci-opt-in.md) — Docker and CI are opt-in overlays.
+- [ADR-0004](0004-telemetry-leaves-by-stdout-and-otlp.md) — telemetry leaves
+  generated apps by stdout logs and OTLP push only.
 
 ## Format
 

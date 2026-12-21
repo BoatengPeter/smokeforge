@@ -250,7 +250,8 @@ Every generated Go app receives:
 | `search-sync:rabbitmq` | Implemented | Queue-backed async indexing with worker retries and DLQ |
 | `sync:library` | Implemented | Go/Rust versioned Library API and desktop offline outbox with retries/manual conflicts |
 | `pagination` | Implemented | Signed HMAC cursors, offset helpers, caps, metadata |
-| Observability | Deferred | OTel, Prometheus, Sentry, pprof overlay next |
+| `observability` | Designing | OTel traces and metrics over OTLP, linked to the log baseline; see [smokeforge-registry#33](https://github.com/BoatengPeter/smokeforge-registry/issues/33) |
+| `error-tracking:sentry` | Designing | Sentry for Go, Rust, and Next.js; see [smokeforge-registry#33](https://github.com/BoatengPeter/smokeforge-registry/issues/33) |
 
 ## Backend options — provisional
 

@@ -52,6 +52,20 @@ specs, code, tests, and docs.
 - **lifecycle** — The `add`, `remove`, `install`, and `doctor` operations after
   creation.
 
+## Generated app operations
+
+- **observability** — The feature that makes a generated backend or Next app
+  emit traces and metrics, linked to its logs, through OpenTelemetry. Avoid
+  "monitoring overlay" and "telemetry feature" for it.
+- **telemetry** — The signals a generated app emits about itself: logs,
+  metrics, and traces. It is never data about the smokeforge CLI, which emits
+  none.
+- **log baseline** — The structured, redacted, request-correlated logging that
+  every backend and Next **base template** ships, whatever features are
+  selected. It is never an **overlay**.
+- **error tracking** — The feature that reports grouped application errors to
+  an error service such as Sentry. It is separate from **observability**.
+
 ## Next.js template
 
 - **Route Handler** — The Next backend API implemented in

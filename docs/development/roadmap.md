@@ -128,13 +128,15 @@ The CLI foundation does not depend on their outcome.
 - SSE helper overlays
 - MySQL and SQLite database variants
 - Redis Streams queue variant
-- Observability (structured logs/metrics/tracing presets)
 - Third-party registries and template signing
 - Three-way template upgrades / `smokeforge update`
 - Adding new client targets after creation (`add` of stacks)
 - `smokeforge recreate --from-lock`
 
 These are candidates for v1.1+; none are designed yet.
+
+In design: the log baseline, `observability`, and `error-tracking:sentry`
+([smokeforge-registry#33](https://github.com/BoatengPeter/smokeforge-registry/issues/33)).
 
 ## Guiding constraints
 

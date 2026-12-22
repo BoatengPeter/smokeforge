@@ -149,9 +149,11 @@ Next.js
 API-only instrumentation in the bases, SDK and OTLP/HTTP overlays, and a
 fake-receiver contract harness that diffs what the stacks emit. In a workspace,
 one request through the web app is one trace across web and API. Dependency
-spans ([#39](https://github.com/BoatengPeter/smokeforge-registry/issues/39)), and
-the local stack and alerts
-([#41](https://github.com/BoatengPeter/smokeforge-registry/issues/41)) follow.
+spans are [#39](https://github.com/BoatengPeter/smokeforge-registry/issues/39) and
+[#40](https://github.com/BoatengPeter/smokeforge-registry/issues/40). The local
+Grafana stack, SLO alerts, dashboards, backup monitoring, and the migration guide
+for older projects are
+[#41](https://github.com/BoatengPeter/smokeforge-registry/issues/41).
 In design: `error-tracking:sentry`
 ([smokeforge-registry#33](https://github.com/BoatengPeter/smokeforge-registry/issues/33)).
 

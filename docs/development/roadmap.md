@@ -154,8 +154,8 @@ spans are [#39](https://github.com/BoatengPeter/smokeforge-registry/issues/39) a
 Grafana stack, SLO alerts, dashboards, backup monitoring, and the migration guide
 for older projects are
 [#41](https://github.com/BoatengPeter/smokeforge-registry/issues/41).
-In design: `error-tracking:sentry`
-([smokeforge-registry#33](https://github.com/BoatengPeter/smokeforge-registry/issues/33)).
+`error-tracking:sentry` for Go, Rust, and Next.js is
+[#42](https://github.com/BoatengPeter/smokeforge-registry/issues/42).
 
 ## Guiding constraints
 

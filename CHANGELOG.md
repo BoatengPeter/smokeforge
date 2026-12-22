@@ -6,6 +6,8 @@ semantic versioning with pre-1.0 releases using `v0.x.y`.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-22
+
 ### Added
 
 - `smokeforge remove` reverses dependencies and patched JSON, YAML, and TOML values,

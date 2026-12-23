@@ -268,7 +268,8 @@ Every generated Go app receives:
 | `docker` | Implemented | Multi-stage, non-root, health check |
 | `ci:github` | Implemented | Format, vet, lint, tests, race, build, govulncheck |
 | `cache:redis` | Implemented | Fail-open cache, TTLs, rate limits shared between instances |
-| `backup:wal-g` | Implemented | Encrypted point-in-time PostgreSQL backups, a tested restore runbook, and `postgres_exporter` 0.21.1 with WAL archive alerts and a dashboard |
+| `backup:wal-g` | Implemented | Encrypted point-in-time PostgreSQL backups for Debian or Ubuntu (glibc) images, a tested restore runbook, and `postgres_exporter` 0.21.1 with WAL archive alerts and a dashboard |
+| `backup:pgbackrest` | Implemented | The same with pgBackRest for Alpine (musl) PostgreSQL images: weekly full and nightly differential backups. One of the two per project |
 | `queue:rabbitmq` | Implemented | Worker pool, quorum queues, retries, DLQ, scheduler |
 | `scheduler:leader` | Implemented | Redis lease with renewal and failover |
 | `dedupe:redis` | Implemented | Success markers with fail-closed checks |

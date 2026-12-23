@@ -4,7 +4,7 @@ Manual release instructions for maintainers. Follow these steps when you want to
 publish a version. For background and rationale, see
 [docs/development/release.md](docs/development/release.md).
 
-**Current versions:** CLI `v0.4.0`, registry `v0.14.0`.
+**Current versions:** CLI `v0.4.0`, registry `v0.15.0`.
 
 **Current policy:** pre-1.0 releases use `v0.x.y`. Reserve `v1.0.0` until
 `install`, Homebrew, and final verification are complete.
@@ -249,7 +249,7 @@ Homebrew is configured but commented out in `.goreleaser.yaml`.
 ## 9. Registry release
 
 The registry is versioned separately from the CLI. Current latest is
-`v0.14.0`.
+`v0.15.0`.
 
 CLIs download the `latest` registry by default and parse it strictly. If a
 registry change uses a field or rule that the currently released CLI does not

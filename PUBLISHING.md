@@ -269,11 +269,13 @@ In the registry repository:
 ```bash
 git switch main
 git pull --ff-only
-git tag -a v0.8.1 -m "smokeforge-registry v0.8.1"
+git tag -a v0.8.1 -m "smokeforge-registry v0.8.1" -m "<release notes>"
 git push origin v0.8.1
 ```
 
-The registry release workflow packages `registry.tar.gz` with a top-level
+The second `-m` is the release notes: the workflow publishes the tag message's
+body (everything after its first line) as the release's notes, and fails if the
+tag has none. The registry release workflow packages `registry.tar.gz` with a top-level
 `registry/` directory, writes `registry.sha256`, creates the GitHub release, and
 marks it latest. Watch it with:
 

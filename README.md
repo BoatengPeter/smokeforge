@@ -345,7 +345,8 @@ docker compose up --build
 > backups can never be read.
 
 Both are explained step by step in
-[Run a generated app in production](docs/production.md).
+[Run a generated app in production](docs/production.md). Every generated project
+also has a root `DEPLOYMENT.md` checklist, filled from the features you chose.
 
 ## Everyday commands
 

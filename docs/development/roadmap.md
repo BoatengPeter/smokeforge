@@ -62,8 +62,8 @@ Python and remaining backend overlays are still pending.
 - [x] Overlays: `cache:redis`, `queue:rabbitmq`, `scheduler:leader`, `dedupe:redis`, `compression:gzip`, `media`, `media-provider:minio`, `media-provider:r2`, `search:meilisearch`, `search-sync:rabbitmq`, `pagination`
 - [ ] Contract tests for every overlay×base pair
 - [ ] Native build matrix in registry CI
-- [ ] Every generated project has a root `DEPLOYMENT.md` checklist and a
-      `FEATURES.md` filled from its overlays (registry #72)
+- [x] Every generated project has a root `DEPLOYMENT.md` checklist and a
+      `FEATURES.md` filled from its overlays (registry #72, v0.18.0)
 
 **Acceptance:** every declared stack builds standalone; every feature overlay
 applies to every supported base and the result builds.

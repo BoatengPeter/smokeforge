@@ -25,4 +25,5 @@ live in [STACKS.md](STACKS.md).
 | Android Compose and iOS SwiftUI apps | done | [STACKS.md](STACKS.md#mobile) |
 | Electron and egui desktop apps | done | [STACKS.md](STACKS.md#desktop) |
 | Logs in every base; opt-in OpenTelemetry (`observability`) and Sentry (`error-tracking:sentry`) | done | [STACKS.md](STACKS.md), [docs/production.md](docs/production.md) |
+| Every generated project has a root `DEPLOYMENT.md` checklist ("Before you go live") and a `FEATURES.md` filled from its features | done | [docs/production.md](docs/production.md) |
 | PostgreSQL backups with restore runbooks (`backup:wal-g`, `backup:pgbackrest`) | done | [docs/production.md](docs/production.md#2-save-the-backup-encryption-key) |

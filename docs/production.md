@@ -2,7 +2,10 @@
 
 What to set before real users arrive. It applies to the Go and Rust APIs, alone
 or inside a fullstack, mobile, or workspace project, from registry `v0.12.0`.
-Each generated API carries the same guidance in `docs/DEPLOYMENT.md`.
+From registry `v0.18.0`, every generated project has a root `DEPLOYMENT.md`,
+"Before you go live": a checklist filled from its stack and features, with a
+section per app in a workspace. The proxy and limits detail is in each API's
+`docs/API.md`.
 
 Two settings matter more than the rest, because getting them wrong stays
 invisible until the day it hurts:

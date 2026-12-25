@@ -6,6 +6,13 @@ semantic versioning with pre-1.0 releases using `v0.x.y`.
 
 ## [Unreleased]
 
+### Fixed
+
+- `smokeforge new` ends with "Before production, read DEPLOYMENT.md" again, for every
+  stack and workspace. It looked for `docs/DEPLOYMENT.md`, which moved to the project
+  root in registry v0.18.0, and only did so for a single backend. Projects from older
+  registries are still pointed at `docs/DEPLOYMENT.md`.
+
 ## [0.5.0] - 2026-12-25
 
 ### Added

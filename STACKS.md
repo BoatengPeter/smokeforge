@@ -356,6 +356,10 @@ default `desktop` preset includes TanStack Query, Zustand, and SQLite; Playwrigh
 Electron and GitHub Actions are optional. Package manager is selectable (pnpm,
 npm, or bun).
 
+In the Electron renderer, ESLint rejects native controls and `native-select`, as in
+Next.js. Dates use `Intl` through one shared formatter; `VITE_APP_LOCALE` (`en-US`)
+and `VITE_APP_TIME_ZONE` (`UTC`) are fixed at build time.
+
 | Desktop stack | Dev reload | Command |
 | --- | --- | --- |
 | `desktop/electron` | electron-vite 6 `--watch`: renderer HMR/React Fast Refresh, preload reload, main restart; dev-only CSP from `src/shared/csp.ts` | `make dev`, `make dev-inspect` |

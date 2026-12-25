@@ -235,6 +235,64 @@ func TestNextStepLinesWithoutDocker(t *testing.T) {
 	}
 }
 
+func TestNextStepLinesPointAtTheDeploymentChecklist(t *testing.T) {
+	t.Parallel()
+
+	single := func(id, kind string) *resolve.Plan {
+		return &resolve.Plan{Target: resolve.TargetPlan{Stack: manifest.Stack{ID: id, Kind: kind, Name: id}}}
+	}
+	plans := map[string]*resolve.Plan{
+		"backend":  single("go/gin-flat", "backend"),
+		"next":     single("next", "frontend"),
+		"ios":      single("ios/swiftui", "mobile"),
+		"android":  single("android/compose", "mobile"),
+		"electron": single("desktop/electron", "desktop"),
+		"egui":     single("desktop/egui", "desktop"),
+		"gpui":     single("desktop/gpui", "desktop"),
+		"workspace": {
+			Root: &resolve.TargetPlan{Path: ".", Stack: manifest.Stack{ID: "workspace/monorepo", Kind: "workspace"}},
+		},
+	}
+	layouts := []struct {
+		name  string
+		files []string
+		want  string
+	}{
+		{name: "root checklist", files: []string{"DEPLOYMENT.md"}, want: "DEPLOYMENT.md"},
+		{name: "older registry", files: []string{"docs/DEPLOYMENT.md"}, want: "docs/DEPLOYMENT.md"},
+		{name: "both", files: []string{"DEPLOYMENT.md", "docs/DEPLOYMENT.md"}, want: "DEPLOYMENT.md"},
+		{name: "neither"},
+	}
+
+	for stack, plan := range plans {
+		for _, layout := range layouts {
+			t.Run(stack+"/"+layout.name, func(t *testing.T) {
+				t.Parallel()
+
+				target := t.TempDir()
+				for _, file := range layout.files {
+					writeTestFile(t, filepath.Join(target, filepath.FromSlash(file)), "# Before you go live\n")
+				}
+
+				lines := nextStepLines(plan, target, true)
+				last := lines[len(lines)-1]
+
+				if layout.want == "" {
+					if strings.Contains(strings.Join(lines, "\n"), "Before production") {
+						t.Fatalf("next steps name a checklist that does not exist:\n%s", strings.Join(lines, "\n"))
+					}
+
+					return
+				}
+
+				if want := "  Before production, read " + layout.want; last != want {
+					t.Fatalf("last next step = %q, want %q", last, want)
+				}
+			})
+		}
+	}
+}
+
 func TestNewUsesDefaultPreset(t *testing.T) {
 	t.Parallel()
 

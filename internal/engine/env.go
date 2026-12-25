@@ -21,6 +21,7 @@ type overlayApplication struct {
 	ProjectFiles []string
 	Markers      []string
 	Env          []patch.Env
+	Blocks       []patch.Block
 	Changes      []patch.Change
 	RegistryTag  string
 }

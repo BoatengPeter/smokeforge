@@ -767,6 +767,7 @@ func applyOverlayPlans(
 			Markers:   applied.Markers,
 			Env:       applied.Env,
 			Changes:   applied.Changes,
+			Blocks:    applied.Blocks,
 		})
 		envEntries = append(envEntries, applied.Env...)
 	}
@@ -801,6 +802,7 @@ func buildAppliedOverlay(
 		Markers:     markers,
 		Env:         envKeys,
 		Changes:     application.Changes,
+		Blocks:      application.Blocks,
 	}, nil
 }
 

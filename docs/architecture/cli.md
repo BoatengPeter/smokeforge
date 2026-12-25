@@ -143,7 +143,7 @@ smokeforge add <feature[:variant]>... [--project-dir <dir>] [--force]
   and accept any release.
 - Resolves the combined feature selection, auto-adds required companions, and
   applies only the new overlays in dependency order.
-- Refuses when any tracked file drifted from its recorded SHA-256. `--force`
+- Refuses when any tracked file [drifted](project-state.md#drift-detection). `--force`
   overrides this for adds; the user's edits are preserved.
 - Backs up every impacted file plus state/lockfiles, applies the overlays,
   updates env files, rehashes tracked files, and writes state/lock.

@@ -58,6 +58,8 @@ type AppliedOverlay struct {
 	Markers      []string          `json:"markers"`
 	Env          []string          `json:"env,omitempty"`
 	Changes      []patch.Change    `json:"changes,omitempty"`
+	// Blocks holds the overlay's inserts into Markdown files.
+	Blocks []patch.Block `json:"blocks,omitempty"`
 }
 
 // Lock pins the registry and template checksums for reproducibility.
@@ -80,10 +82,10 @@ const (
 	schemaBasic = 1
 	// schemaChanges is the first version whose overlays can hold changes.
 	schemaChanges = 2
-	// schemaProjectFiles is the first version whose overlays can hold project files.
-	schemaProjectFiles = 3
+	// schemaBlocks is the first version whose overlays can hold blocks and project files.
+	schemaBlocks = 3
 
-	schemaLatest = schemaProjectFiles
+	schemaLatest = schemaBlocks
 )
 
 // WriteState writes both project state files atomically, one file at a time. It
@@ -104,8 +106,8 @@ func WriteState(dir string, state *State, lock *Lock) error {
 			state.SchemaVersion = max(state.SchemaVersion, schemaChanges)
 		}
 
-		if len(applied.ProjectFiles) > 0 {
-			state.SchemaVersion = schemaProjectFiles
+		if len(applied.Blocks)+len(applied.ProjectFiles) > 0 {
+			state.SchemaVersion = schemaBlocks
 		}
 	}
 

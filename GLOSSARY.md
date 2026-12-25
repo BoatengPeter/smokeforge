@@ -45,7 +45,8 @@ specs, code, tests, and docs.
   template/overlay checksums.
 - **project state** — `.smokeforge.json`, recording choices, targets, applied
   overlays, env keys, and per-file hashes.
-- **drift** — A tracked file whose current hash differs from project state.
+- **drift** — A tracked file whose current hash, recorded values, or inserted
+  Markdown blocks differ from project state.
 - **backup** — A timestamped snapshot under `.smokeforge/backups/` taken before
   a mutation.
 - **rollback** — Restoring the backup when a mutation fails.

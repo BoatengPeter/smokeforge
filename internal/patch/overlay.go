@@ -318,6 +318,9 @@ type Applied struct {
 	// Changes records what structured operations did, except to files that the
 	// overlay added itself: removal deletes those.
 	Changes []Change
+	// Blocks records the inserts into Markdown files that the overlay did not add
+	// itself. Their hashes are still empty.
+	Blocks []Block
 }
 
 // Apply executes an overlay against a staged project tree. Paths are
@@ -403,11 +406,11 @@ func applyOp(
 	case op.AddFiles != nil:
 		return applyAddFiles(root, overlay, opts, *op.AddFiles, applied)
 	case op.InsertBefore != nil:
-		return applyInsert(root, overlay, opts, op.InsertBefore, insertBlockBefore, applied)
+		return applyInsert(root, overlay, opts, op.InsertBefore, insertBlockBefore, false, applied)
 	case op.InsertAfter != nil:
-		return applyInsert(root, overlay, opts, op.InsertAfter, insertBlock, applied)
+		return applyInsert(root, overlay, opts, op.InsertAfter, insertBlock, false, applied)
 	case op.InsertRow != nil:
-		return applyInsert(root, overlay, opts, op.InsertRow, insertRow, applied)
+		return applyInsert(root, overlay, opts, op.InsertRow, insertRow, true, applied)
 	case op.PatchJSON != nil:
 		return applyDocumentPatch(root, overlay, opts.Renderer, documentPatch(*op.PatchJSON), patchJSON, applied)
 	case op.PatchYAML != nil:
@@ -516,6 +519,7 @@ func applyInsert(
 	opts ApplyOptions,
 	insert *Insert,
 	edit func(insertRequest) (string, error),
+	row bool,
 	applied *Applied,
 ) error {
 	target, err := opts.Renderer.RenderPath(insert.File)
@@ -560,6 +564,20 @@ func applyInsert(
 
 	if err := writeFile(root, target, []byte(updated), mode); err != nil {
 		return err
+	}
+
+	own, err := overlay.adds(opts.Renderer, target)
+	if err != nil {
+		return err
+	}
+
+	if isMarkdown(target) && !own {
+		applied.Blocks = appendBlock(applied.Blocks, Block{
+			File:    target,
+			Marker:  marker,
+			Row:     row,
+			Project: insert.Scope == ScopeProject && opts.inWorkspace(),
+		})
 	}
 
 	applied.Files = appendUnique(applied.Files, target)

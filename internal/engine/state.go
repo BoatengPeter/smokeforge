@@ -129,6 +129,10 @@ func recordApplications(req Request, staging string, build targetBuild) ([]proje
 			return nil, err
 		}
 
+		if err := project.HashBlocks(staging, build.plan.Path, application.Blocks); err != nil {
+			return nil, err
+		}
+
 		projectFiles, err := hashFiles(staging, application.ProjectFiles)
 		if err != nil {
 			return nil, err
@@ -153,6 +157,7 @@ func recordApplications(req Request, staging string, build targetBuild) ([]proje
 			Markers:      markers,
 			Env:          envKeys,
 			Changes:      application.Changes,
+			Blocks:       application.Blocks,
 		})
 	}
 

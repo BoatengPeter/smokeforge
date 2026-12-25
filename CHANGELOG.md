@@ -16,8 +16,13 @@ semantic versioning with pre-1.0 releases using `v0.x.y`.
 
 ### Changed
 
-- Workspaces whose apps edited root files use `schemaVersion: 3` in
-  `.smokeforge.json`. Older versions of smokeforge ask for an update.
+- In a Markdown file that features only insert into, `add`, `remove`, and `doctor`
+  compare the inserted blocks and rows, not the whole file. Edits around them, ticked
+  checkboxes, and table padding no longer count as drift. A changed or missing
+  block still does. This covers projects created with this version or later.
+- Projects with such inserts, and workspaces whose apps edited root files, use
+  `schemaVersion: 3` in `.smokeforge.json`. Older versions of smokeforge refuse them
+  and ask for an update.
 
 ## [0.4.0] - 2026-12-22
 

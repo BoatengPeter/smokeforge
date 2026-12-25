@@ -177,6 +177,7 @@ func applyProjectInserts(ctx context.Context, req Request, staging string, build
 
 			application := &build.applications[index]
 			application.ProjectFiles = applied.Files
+			application.Blocks = append(application.Blocks, applied.Blocks...)
 			application.Markers = append(application.Markers, applied.Markers...)
 		}
 	}

@@ -3,7 +3,6 @@ package patch
 import (
 	"errors"
 	"fmt"
-	"path/filepath"
 	"slices"
 	"strings"
 )
@@ -13,7 +12,7 @@ const rowPrefix = "smokeforge:row "
 // insertRow adds one Markdown table row above the anchor line. A comment line of
 // its own would end the table, so the marker sits inside the row's last cell.
 func insertRow(req insertRequest) (string, error) {
-	if !strings.EqualFold(filepath.Ext(req.file), ".md") {
+	if !isMarkdown(req.file) {
 		return "", fmt.Errorf("insertRow needs a Markdown file, not %q", req.file)
 	}
 
@@ -55,6 +54,17 @@ func isTableRow(line string) bool {
 // removeRow deletes the row that carries the marker, if there is one.
 func removeRow(content, marker string) (string, error) {
 	lines := strings.Split(content, "\n")
+
+	found, err := findRow(lines, marker)
+	if err != nil || found == -1 {
+		return content, err
+	}
+
+	return strings.Join(slices.Delete(lines, found, found+1), "\n"), nil
+}
+
+// findRow returns the index of the row that carries the marker, or -1.
+func findRow(lines []string, marker string) (int, error) {
 	found := -1
 
 	for index, line := range lines {
@@ -63,15 +73,11 @@ func removeRow(content, marker string) (string, error) {
 		}
 
 		if found >= 0 {
-			return "", fmt.Errorf("row marker %q appears more than once", marker)
+			return -1, fmt.Errorf("row marker %q appears more than once", marker)
 		}
 
 		found = index
 	}
 
-	if found == -1 {
-		return content, nil
-	}
-
-	return strings.Join(slices.Delete(lines, found, found+1), "\n"), nil
+	return found, nil
 }

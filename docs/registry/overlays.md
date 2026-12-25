@@ -296,8 +296,10 @@ and `.smokeforge/` are added to `.gitignore`.
 ## Removal and mutation
 
 `smokeforge remove` excises marked blocks and deletes overlay-added files, and
-the directories this leaves empty, when the project has not drifted from its
-recorded hashes. Environment keys tracked in
+the directories this leaves empty, when the project has not
+[drifted](../architecture/project-state.md#drift-detection). In a Markdown file that
+overlays only insert into, users can edit everything around the blocks and tick
+checkboxes inside them. Environment keys tracked in
 `.smokeforge.json` are removed from `.env` and `.env.example`.
 
 Automatic removal is limited to:

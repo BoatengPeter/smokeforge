@@ -6,6 +6,8 @@ semantic versioning with pre-1.0 releases using `v0.x.y`.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-25
+
 ### Added
 
 - Overlays can add a row to a Markdown table with `insertRow`. The marker sits inside

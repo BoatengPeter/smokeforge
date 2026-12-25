@@ -6,6 +6,8 @@ semantic versioning with pre-1.0 releases using `v0.x.y`.
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-25
+
 ### Fixed
 
 - `smokeforge new` ends with "Before production, read DEPLOYMENT.md" again, for every

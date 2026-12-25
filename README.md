@@ -676,6 +676,8 @@ Registry layout, manifest fields, and validation rules are documented in
   - [Testing strategy](docs/development/testing.md)
   - [Release guide](docs/development/release.md)
   - [Publishing checklist](PUBLISHING.md)
+  - [Before you go live: releasing Smokeforge](DEPLOYMENT.md)
+  - [Features](FEATURES.md)
   - [Security](SECURITY.md)
   - [Cross-platform](docs/development/cross-platform.md)
   - [Roadmap](docs/development/roadmap.md)
@@ -722,6 +724,8 @@ internal/tui/          wizard and terminal styling
 internal/install/      per-stack dependency installation (planned)
 internal/version/      build version metadata
 STACKS.md              stack catalog, versions, defaults, status
+FEATURES.md            what is built and what is planned
+DEPLOYMENT.md          before you go live: release checklist
 docs/                  design, architecture, registry, and development docs
 # separate registry repo: github.com/BoatengPeter/smokeforge-registry
 ```

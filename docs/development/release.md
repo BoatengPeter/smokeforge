@@ -144,14 +144,8 @@ smokeforge list stacks --offline
 
 ## Pre-release checklist
 
-- [ ] Unit, integration, race, lint, build, cross-compile, and `govulncheck` pass.
-- [ ] Security and cross-platform CI jobs are green.
-- [ ] CHANGELOG is current; no unverified claims.
-- [ ] Snapshot artifacts and checksums verified.
-- [ ] Version metadata appears in `smokeforge version`.
-- [ ] Draft release reviewed before publishing.
-- [ ] License chosen and added before a public v1 release.
-- [ ] Registry release published; `registry update` and `list stacks` pass.
+The checklist, with a way to check each item, is in
+[DEPLOYMENT.md](../../DEPLOYMENT.md).
 
 ## Related documents
 

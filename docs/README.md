@@ -63,7 +63,9 @@ docs/
 
 The authoritative decisions, including rejected alternatives, live in
 [specs/2026-11-12-smokeforge-design.md](superpowers/specs/2026-11-12-smokeforge-design.md).
-Maintainer release steps: [PUBLISHING.md](../PUBLISHING.md).
+Maintainer release steps: [PUBLISHING.md](../PUBLISHING.md). Release
+checklist: [DEPLOYMENT.md](../DEPLOYMENT.md). What is built and planned:
+[FEATURES.md](../FEATURES.md).
 Security reporting: [SECURITY.md](../SECURITY.md).
 
 Implementation sequencing lives in:

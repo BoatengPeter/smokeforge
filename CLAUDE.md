@@ -81,6 +81,8 @@ go run ./cmd/smokeforge list stacks --registry ./testdata/registry
 - [ ] `go test ./...` passes.
 - [ ] `golangci-lint run` is clean.
 - [ ] Docs updated for any command/flag/manifest/behavior change.
+- [ ] `FEATURES.md` updated when a feature ships; `DEPLOYMENT.md` updated when
+      releasing changes.
 - [ ] No network or user-cache access in unit tests.
 - [ ] No secrets committed; `.env` stays gitignored.
 - [ ] Commit only if the operator explicitly asked.

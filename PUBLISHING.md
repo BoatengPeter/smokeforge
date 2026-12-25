@@ -332,20 +332,12 @@ smokeforge list stacks --offline
 
 ## Release checklist
 
-- [ ] Version chosen and follows the pre-1.0 policy.
-- [ ] `main` clean and CI green.
-- [ ] Unit, integration, race, lint, build, and `goreleaser check` pass.
-- [ ] Snapshot artifacts and version metadata verified.
-- [ ] CHANGELOG updated; deferred items not claimed.
-- [ ] Tag pushed or manual draft created.
-- [ ] Draft assets and `checksums.txt` reviewed.
-- [ ] `go install` and archive verification pass.
-- [ ] Homebrew configured only after the tap exists.
-- [ ] Registry tag or manual assets published; `registry update` and `list stacks` pass.
-- [ ] License chosen before a public v1 release.
+The checklist, with a way to check each item, is in
+[DEPLOYMENT.md](DEPLOYMENT.md).
 
 ## Related documents
 
+- [Before you go live](DEPLOYMENT.md)
 - [Release guide](docs/development/release.md)
 - [Changelog](CHANGELOG.md)
 - [Roadmap](docs/development/roadmap.md)

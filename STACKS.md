@@ -44,7 +44,8 @@ CLI tests: Go unit/integration/race, generated fixture build, cross-build matrix
 | Node.js | 24 LTS | `.nvmrc` 24 |
 | Package managers | pnpm 11.13.1 default; npm 11.18.0; bun 1.3.14 | Chosen via `package_manager` |
 | Tailwind CSS | 4.3.3 | `@tailwindcss/turbopack` 4.3.3 |
-| UI system | shadcn/ui (CLI-generated) | Lucide icons |
+| UI system | shadcn/ui (CLI-generated) | Lucide icons; ESLint rejects native controls and `native-select` |
+| Dates | `Intl`, one shared formatter | `NEXT_PUBLIC_APP_LOCALE` (`en-US`) and `NEXT_PUBLIC_APP_TIME_ZONE` (`UTC`), fixed at build time |
 | Motion | 14.13.0 | Scroll reveals, reduced-motion support, interaction feedback |
 | Logging | Pino 10.4.0 | Server-side log baseline (see Defaults) |
 | Telemetry | OpenTelemetry JS API 1.10.0, SDK 3.2.0, OTLP/HTTP exporters 0.303.0 | API in the base; SDK and OTLP/HTTP export with `observability` |

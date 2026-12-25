@@ -16,10 +16,13 @@ import (
 type Renderer struct {
 	projectName string
 	projectSlug string
-	variables   map[string]string
+	// targetPrefix is the app's path below the project root with a trailing slash.
+	targetPrefix string
+	variables    map[string]string
 }
 
-// New creates a renderer with built-in project_name and project_slug variables.
+// New creates a renderer with built-in project_name, project_slug, and
+// target_prefix variables.
 // The provided map is copied so later caller mutations cannot affect rendering.
 func New(projectName string, variables map[string]string) *Renderer {
 	return &Renderer{
@@ -27,6 +30,20 @@ func New(projectName string, variables map[string]string) *Renderer {
 		projectSlug: Slug(projectName),
 		variables:   maps.Clone(variables),
 	}
+}
+
+// ForTarget returns a renderer whose target_prefix variable leads from the
+// project root to the app at path: "apps/api/" for "apps/api", and empty for the
+// root itself.
+func (r *Renderer) ForTarget(path string) *Renderer {
+	out := *r
+	out.targetPrefix = ""
+
+	if path != "" && path != "." {
+		out.targetPrefix = path + "/"
+	}
+
+	return &out
 }
 
 // RenderPath renders a relative output path.
@@ -69,6 +86,7 @@ func (r *Renderer) data() map[string]string {
 
 	data["project_name"] = r.projectName
 	data["project_slug"] = r.projectSlug
+	data["target_prefix"] = r.targetPrefix
 
 	return data
 }

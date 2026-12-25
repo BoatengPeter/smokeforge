@@ -188,9 +188,11 @@ func removeOp(root *os.Root, overlay *Overlay, opts RemoveOptions, op Op) error 
 	case op.AddFiles != nil:
 		return removeAddedFiles(root, opts.Renderer, *op.AddFiles)
 	case op.InsertBefore != nil:
-		return removeInsert(root, overlay, opts, op.InsertBefore)
+		return removeInsert(root, overlay, opts, op.InsertBefore, removeBlock)
 	case op.InsertAfter != nil:
-		return removeInsert(root, overlay, opts, op.InsertAfter)
+		return removeInsert(root, overlay, opts, op.InsertAfter, removeBlock)
+	case op.InsertRow != nil:
+		return removeInsert(root, overlay, opts, op.InsertRow, removeRow)
 	default:
 		return nil
 	}
@@ -222,6 +224,7 @@ func removeInsert(
 	overlay *Overlay,
 	opts RemoveOptions,
 	insert *Insert,
+	excise func(content, marker string) (string, error),
 ) error {
 	target, err := opts.Renderer.RenderPath(insert.File)
 	if err != nil {
@@ -238,7 +241,7 @@ func removeInsert(
 		marker = overlay.ID
 	}
 
-	updated, err := removeBlock(string(data), marker)
+	updated, err := excise(string(data), marker)
 	if err != nil {
 		return err
 	}

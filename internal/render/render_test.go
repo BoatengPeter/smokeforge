@@ -170,3 +170,24 @@ func TestNewCopiesVariables(t *testing.T) {
 		t.Fatalf("got %q, want %q", got, "example.com/original")
 	}
 }
+
+func TestRendererTargetPrefix(t *testing.T) {
+	t.Parallel()
+
+	base := New("app", nil)
+
+	for target, want := range map[string]string{"": "docs", ".": "docs", "apps/api": "apps/api/docs"} {
+		got, err := base.ForTarget(target).RenderPath("{{.target_prefix}}docs")
+		if err != nil {
+			t.Fatalf("render for %q: %v", target, err)
+		}
+
+		if got != want {
+			t.Fatalf("path for %q = %q, want %q", target, got, want)
+		}
+	}
+
+	if got, err := base.RenderPath("{{.target_prefix}}docs"); err != nil || got != "docs" {
+		t.Fatalf("the base renderer gave %q, %v", got, err)
+	}
+}

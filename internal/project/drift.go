@@ -64,6 +64,16 @@ func CheckDrift(root string, state *State) ([]Drift, error) {
 			changes[full] = append(changes[full], own[path]...)
 			hashed[full] = hashed[full] || len(own[path]) == 0
 		}
+
+		for path, hash := range applied.ProjectFiles {
+			full, err := projectPath("", path)
+			if err != nil {
+				return nil, fmt.Errorf("check drift: %w", err)
+			}
+
+			expected[full] = hash
+			hashed[full] = true
+		}
 	}
 
 	maps.DeleteFunc(changes, func(path string, _ []patch.Change) bool { return hashed[path] })
@@ -195,39 +205,50 @@ func Rehash(root string, state *State) error {
 	}
 
 	for index := range state.Applied {
-		files := state.Applied[index].Files
-		target := state.Applied[index].Target
+		applied := &state.Applied[index]
 
-		for path := range files {
-			clean, err := projectPath(target, path)
-			if err != nil {
-				return fmt.Errorf("rehash: %w", err)
-			}
-
-			full := filepath.Join(root, filepath.FromSlash(clean))
-
-			info, statErr := os.Stat(full)
-			if errors.Is(statErr, os.ErrNotExist) {
-				delete(files, path)
-
-				continue
-			}
-
-			if statErr != nil {
-				return fmt.Errorf("rehash %q: %w", path, statErr)
-			}
-
-			if !info.Mode().IsRegular() {
-				return fmt.Errorf("rehash %q: not a regular file", path)
-			}
-
-			hash, err := HashFile(full)
-			if err != nil {
-				return err
-			}
-
-			files[path] = hash
+		if err := rehashFiles(root, applied.Target, applied.Files); err != nil {
+			return err
 		}
+
+		if err := rehashFiles(root, "", applied.ProjectFiles); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+func rehashFiles(root, target string, files map[string]string) error {
+	for path := range files {
+		clean, err := projectPath(target, path)
+		if err != nil {
+			return fmt.Errorf("rehash: %w", err)
+		}
+
+		full := filepath.Join(root, filepath.FromSlash(clean))
+
+		info, statErr := os.Stat(full)
+		if errors.Is(statErr, os.ErrNotExist) {
+			delete(files, path)
+
+			continue
+		}
+
+		if statErr != nil {
+			return fmt.Errorf("rehash %q: %w", path, statErr)
+		}
+
+		if !info.Mode().IsRegular() {
+			return fmt.Errorf("rehash %q: not a regular file", path)
+		}
+
+		hash, err := HashFile(full)
+		if err != nil {
+			return err
+		}
+
+		files[path] = hash
 	}
 
 	return nil

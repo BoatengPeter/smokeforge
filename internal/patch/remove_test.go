@@ -133,7 +133,7 @@ func TestApplyRemoveRoundTrip(t *testing.T) {
 		t.Fatalf("apply: %v", err)
 	}
 
-	if err := Remove(t.Context(), overlay, RemoveOptions(options)); err != nil {
+	if err := Remove(t.Context(), overlay, RemoveOptions{Root: options.Root, OverlayDir: options.OverlayDir, Renderer: options.Renderer}); err != nil {
 		t.Fatalf("remove: %v", err)
 	}
 
@@ -146,7 +146,7 @@ func TestApplyRemoveRoundTrip(t *testing.T) {
 		t.Fatalf("overlay file still exists: %v", err)
 	}
 
-	if err := Remove(t.Context(), overlay, RemoveOptions(options)); err != nil {
+	if err := Remove(t.Context(), overlay, RemoveOptions{Root: options.Root, OverlayDir: options.OverlayDir, Renderer: options.Renderer}); err != nil {
 		t.Fatalf("second remove should be idempotent: %v", err)
 	}
 }

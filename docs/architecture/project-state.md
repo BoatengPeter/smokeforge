@@ -77,7 +77,7 @@ Notes:
 - `files` records hashes after generation for every file the overlay touched,
   including `.env.example` when the overlay contributes env keys. `.env` is not
   hashed because it contains local secrets.
-- `markers` lists the begin/end marker names inserted, enabling exact removal.
+- `markers` lists the block and row marker names inserted, enabling exact removal.
 - `env` lists environment keys contributed by the overlay.
 - `changes` lists what `addDependency`, `patchJSON`, `patchYAML`, and `patchTOML`
   did, one entry per value, so `remove` can restore it
@@ -96,7 +96,11 @@ Notes:
   `append` marks an added list element, and `parents` counts the objects that were
   created above the value. Changes to a file that the overlay added itself are not
   recorded.
-- `schemaVersion` is `2` when any overlay has `changes`, and `1` otherwise.
+- `projectFiles` records, like `files`, the workspace root files that an app's
+  overlay edited with `scope: project`. Its paths start at the project root, not
+  at `target`. Standalone projects record these edits in `files`.
+- `schemaVersion` is `3` when any overlay has `projectFiles`, otherwise `2` when any
+  overlay has `changes`, and `1` otherwise.
 - `rootFeatures` target the repository root rather than a specific app.
 
 ## `.smokeforge.lock.json`

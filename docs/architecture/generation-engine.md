@@ -69,6 +69,7 @@ Overlays operate through a closed set of declarative operations:
 | --- | --- |
 | `addFiles` | Copy rendered files into the target. Never overwrites silently. |
 | `insertBefore` / `insertAfter` | Insert a marked block adjacent to a named anchor. |
+| `insertRow` | Insert a marked Markdown table row above a named anchor. |
 | `patchJSON` | Set/merge/append values in JSON documents. |
 | `patchYAML` | Node-preserving YAML edits (including compose files). |
 | `patchTOML` | TOML edits, verified by re-parsing after the write. |
@@ -107,6 +108,11 @@ Insertions are wrapped in markers:
 
 Markers make removal exact and idempotent. Applying the same overlay twice is a
 no-op (detected by markers/state), not a duplicated block.
+
+`insertRow` keeps its marker inside the row, because a comment line would end the
+table. Inserts with `scope: project` edit files at the workspace root; the engine
+applies them in staging after every app and the root are built, so they are part of
+the same atomic commit. See [overlays](../registry/overlays.md#scope-project).
 
 ### Structured patches
 

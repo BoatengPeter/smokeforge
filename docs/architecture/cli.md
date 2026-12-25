@@ -121,7 +121,8 @@ its declared kinds is an error.
 2. Wizard answers (which are prefilled from `--var` values).
 3. Template defaults from `template.yaml`.
 
-`project_name` and `project_slug` are provided automatically; workspace roots
+`project_name`, `project_slug`, and `target_prefix` (the app's path in a
+workspace, such as `apps/api/`) are provided automatically; workspace roots
 also get `workspace_<lane>` target variables (see
 [the manifest reference](../registry/manifest.md)). Unknown variables
 are errors. Missing values in `--no-input` mode are errors, never silently

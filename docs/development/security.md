@@ -46,6 +46,8 @@ SBOMs are future work.
 - Project writes use `os.Root`; overlay source reads are confined with safe
   joins.
 - Anchor insertions are wrapped in markers and must match exactly once.
+- An app's overlay can edit existing files at the workspace root only through
+  inserts with `scope: project`. It cannot create or delete files there.
 - JSON/YAML/TOML patches are re-parsed after edits.
 - Dependency adapters use standard manifest parsers.
 - Template directories reject symlinks and non-regular files.

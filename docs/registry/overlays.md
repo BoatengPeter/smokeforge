@@ -128,6 +128,61 @@ or `<!-- -->`).
 Applying the same marker twice is a no-op. Multiple overlays may insert at the
 same anchor; each keeps its own marker.
 
+### `insertRow`
+
+Adds one row to a Markdown table. The marker comments of `insertBefore` and
+`insertAfter` take lines of their own, which would end the table, so this
+operation puts its marker inside the row's last cell:
+
+```yaml
+- insertRow:
+    file: FEATURES.md
+    anchor: features
+    content: "| Redis cache | done | `internal/cache` | Needs `REDIS_URL` |"
+```
+
+```markdown
+| Feature | Status | Where | Notes |
+| --- | --- | --- | --- |
+| Redis cache | done | `internal/cache` | Needs `REDIS_URL` <!-- smokeforge:row cache:redis --> |
+<!-- smokeforge:anchor features -->
+```
+
+The fields are those of `insertBefore`. The file must be a `.md` file, `content` must
+render to one line that starts and ends with `|`, and the anchor must be directly
+below a table row. Rows keep the order in which overlays are applied. Applying
+the same marker twice is a no-op, and removal deletes that one line.
+
+### `scope: project`
+
+`insertBefore`, `insertAfter`, and `insertRow` accept `scope: project`. The `file`
+is then relative to the project root instead of the app, so an app's overlay in a
+workspace can fill its section of a shared file. No other operation accepts
+`scope`: an app's overlay never creates or deletes files outside its app.
+
+```yaml
+- insertBefore:
+    file: DEPLOYMENT.md
+    anchor: deployment-api
+    scope: project
+    content: "- [ ] Set the secrets in [AUTH.md]({{.target_prefix}}docs/AUTH.md)."
+```
+
+- In a standalone project the app is the project root, so this edits the same
+  file as without `scope`, and `smokeforge remove` reverts it.
+- In a workspace these inserts run after every app and the root are generated, in
+  target order. The root template, or a root overlay, must provide the file and
+  the anchor.
+- `target_prefix` is the app's path from the project root with a trailing slash,
+  such as `apps/api/`. It is empty in a standalone project. Every template can use
+  it, so a base file can also tell whether it is part of a workspace:
+  `{{if .target_prefix}}...{{end}}`.
+- In a workspace the marker starts with the app, such as `apps/api:auth:jwt`,
+  because two apps can select the same feature.
+
+`insertRow`, `scope`, and `target_prefix` need smokeforge 0.5.0. Older versions
+reject the overlay, so a registry that uses them must set `minCliVersion`.
+
 ### `patchJSON`
 
 Set, merge, append, or delete a value at a dot-separated path:
@@ -248,7 +303,7 @@ recorded hashes. Environment keys tracked in
 Automatic removal is limited to:
 
 - `addFiles`
-- `insertBefore` / `insertAfter`
+- `insertBefore` / `insertAfter` / `insertRow`
 - `env`
 - `addDependency`
 - `patchJSON` / `patchYAML` / `patchTOML`

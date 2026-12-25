@@ -164,3 +164,36 @@ func TestDoctorProjectState(t *testing.T) {
 		t.Fatalf("output %q missing project failure", out)
 	}
 }
+
+//nolint:paralleltest // uses t.Chdir to exercise project detection.
+func TestDoctorAcceptsEditsAroundMarkdownInserts(t *testing.T) {
+	registryDir := writeGenerationRegistry(t)
+	writeTestFile(t, filepath.Join(registryDir, "templates", "plain", "files", "DEPLOYMENT.md"),
+		"# Before you go live\n\n<!-- smokeforge:anchor items -->\n")
+	writeTestFile(t, filepath.Join(registryDir, "overlays", "metrics", "basic", "overlay.yaml"),
+		"id: metrics\nops:\n  - insertBefore: {file: DEPLOYMENT.md, anchor: items, content: \"- [ ] Watch the metrics\"}\n")
+
+	target := createProject(t, registryDir, "metrics")
+	path := filepath.Join(target, "DEPLOYMENT.md")
+
+	t.Chdir(target)
+
+	doctor := func() (string, error) {
+		out, _, err := executeCommand(t, "doctor", "--registry", registryDir, "--cache-dir", t.TempDir())
+
+		return out, err
+	}
+
+	content := strings.Replace(string(mustReadFile(t, path)), "- [ ] Watch", "- [x] Watch", 1) + "\nOur own note.\n"
+	writeTestFile(t, path, content)
+
+	if out, err := doctor(); err != nil || !strings.Contains(out, "project: ok") {
+		t.Fatalf("doctor after a ticked box and a note: %v\n%s", err, out)
+	}
+
+	writeTestFile(t, path, strings.Replace(content, "Watch the metrics", "Ignore the metrics", 1))
+
+	if out, err := doctor(); err == nil || !strings.Contains(out, "DEPLOYMENT.md (metrics: ") {
+		t.Fatalf("doctor after a changed item: %v\n%s", err, out)
+	}
+}

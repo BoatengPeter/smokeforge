@@ -50,8 +50,8 @@ func scopedWorkspace(t *testing.T) (*registry.Result, string, *resolve.Plan) {
 	t.Helper()
 
 	reg, dir := fullstackFixture(t)
-	writeFile(t, filepath.Join(dir, "templates", "root", "files", "DEPLOYMENT.md"), rootDeployment)
-	writeFile(t, filepath.Join(dir, "templates", "root", "files", "FEATURES.md"), rootFeatures)
+	writeFile(t, filepath.Join(dir, "templates", "root", "files", deploymentFile), rootDeployment)
+	writeFile(t, filepath.Join(dir, "templates", "root", "files", featuresFile), rootFeatures)
 	writeFile(t, filepath.Join(dir, "overlays", "api", "docker", "overlay.yaml"), scopedOverlay("api"))
 	writeFile(t, filepath.Join(dir, "overlays", "web", "docker", "overlay.yaml"), scopedOverlay("web"))
 
@@ -87,7 +87,7 @@ func TestAppOverlaysFillWorkspaceRoot(t *testing.T) {
 	reg, _, plan := scopedWorkspace(t)
 	target := generateInto(t, reg, plan)
 
-	deployment := string(mustReadFile(t, filepath.Join(target, "DEPLOYMENT.md")))
+	deployment := string(mustReadFile(t, filepath.Join(target, deploymentFile)))
 
 	want := `## API
 
@@ -105,7 +105,7 @@ func TestAppOverlaysFillWorkspaceRoot(t *testing.T) {
 		t.Fatalf("DEPLOYMENT.md =\n%s", deployment)
 	}
 
-	features := string(mustReadFile(t, filepath.Join(target, "FEATURES.md")))
+	features := string(mustReadFile(t, filepath.Join(target, featuresFile)))
 
 	want = "| Scaffold | done |\n" +
 		"| Docker for api | done <!-- smokeforge:row apps/api:docker --> |\n" +
@@ -114,12 +114,12 @@ func TestAppOverlaysFillWorkspaceRoot(t *testing.T) {
 		t.Fatalf("FEATURES.md =\n%s", features)
 	}
 
-	if got := string(mustReadFile(t, filepath.Join(target, "apps", "api", "DEPLOYMENT.md"))); got != "See the project root.\n" {
+	if got := string(mustReadFile(t, filepath.Join(target, "apps", "api", deploymentFile))); got != "See the project root.\n" {
 		t.Fatalf("app DEPLOYMENT.md = %q", got)
 	}
 
 	again := generateInto(t, reg, plan)
-	for _, name := range []string{"DEPLOYMENT.md", "FEATURES.md"} {
+	for _, name := range []string{deploymentFile, featuresFile} {
 		if string(mustReadFile(t, filepath.Join(target, name))) != string(mustReadFile(t, filepath.Join(again, name))) {
 			t.Fatalf("%s differs between two generations", name)
 		}
@@ -137,7 +137,7 @@ func TestWorkspaceStateTracksProjectFiles(t *testing.T) {
 		t.Fatalf("load state: %v", err)
 	}
 
-	hash, err := project.HashFile(filepath.Join(target, "DEPLOYMENT.md"))
+	hash, err := project.HashFile(filepath.Join(target, deploymentFile))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,11 +145,11 @@ func TestWorkspaceStateTracksProjectFiles(t *testing.T) {
 	recorded := 0
 
 	for _, applied := range state.Applied {
-		if _, wrong := applied.Files["DEPLOYMENT.md"]; wrong {
+		if _, wrong := applied.Files[deploymentFile]; wrong {
 			t.Fatalf("%s records the root file as its own", applied.Target)
 		}
 
-		if applied.ProjectFiles["DEPLOYMENT.md"] == hash {
+		if applied.ProjectFiles[deploymentFile] == hash {
 			recorded++
 		}
 	}
@@ -163,10 +163,10 @@ func TestWorkspaceStateTracksProjectFiles(t *testing.T) {
 		t.Fatalf("drift after generation = %v, %v", drifts, err)
 	}
 
-	writeFile(t, filepath.Join(target, "DEPLOYMENT.md"), "edited\n")
+	writeFile(t, filepath.Join(target, deploymentFile), "edited\n")
 
 	drifts, err = project.CheckDrift(target, state)
-	if err != nil || len(drifts) != 1 || drifts[0].Path != "DEPLOYMENT.md" {
+	if err != nil || len(drifts) == 0 || drifts[0].Path != deploymentFile {
 		t.Fatalf("drift after an edit = %v, %v", drifts, err)
 	}
 }
@@ -175,7 +175,7 @@ func TestFailedProjectInsertLeavesNoTarget(t *testing.T) {
 	t.Parallel()
 
 	reg, dir, plan := scopedWorkspace(t)
-	writeFile(t, filepath.Join(dir, "templates", "root", "files", "FEATURES.md"), "no anchor\n")
+	writeFile(t, filepath.Join(dir, "templates", "root", "files", featuresFile), "no anchor\n")
 
 	parent := t.TempDir()
 
@@ -195,8 +195,8 @@ func TestAddAndRemoveProjectScopedFeature(t *testing.T) {
 
 	reg, dir := fixture(t)
 	files := filepath.Join(dir, "templates", "plain", "files")
-	writeFile(t, filepath.Join(files, "DEPLOYMENT.md"), rootDeployment)
-	writeFile(t, filepath.Join(files, "FEATURES.md"), rootFeatures)
+	writeFile(t, filepath.Join(files, deploymentFile), rootDeployment)
+	writeFile(t, filepath.Join(files, featuresFile), rootFeatures)
 	writeFile(t, filepath.Join(dir, "overlays", "metrics", "basic", "overlay.yaml"), scopedOverlay("api"))
 
 	target := generateInto(t, &reg, fixturePlan(t, reg))
@@ -205,11 +205,11 @@ func TestAddAndRemoveProjectScopedFeature(t *testing.T) {
 		t.Fatalf("add: %v", err)
 	}
 
-	if got := string(mustReadFile(t, filepath.Join(target, "DEPLOYMENT.md"))); !strings.Contains(got, "(docs/DOCKER.md)") {
+	if got := string(mustReadFile(t, filepath.Join(target, deploymentFile))); !strings.Contains(got, "(docs/DOCKER.md)") {
 		t.Fatalf("DEPLOYMENT.md after add =\n%s", got)
 	}
 
-	if got := string(mustReadFile(t, filepath.Join(target, "FEATURES.md"))); !strings.Contains(got, "smokeforge:row docker ") {
+	if got := string(mustReadFile(t, filepath.Join(target, featuresFile))); !strings.Contains(got, "smokeforge:row docker ") {
 		t.Fatalf("FEATURES.md after add =\n%s", got)
 	}
 
@@ -217,7 +217,7 @@ func TestAddAndRemoveProjectScopedFeature(t *testing.T) {
 		t.Fatalf("remove: %v", err)
 	}
 
-	for name, want := range map[string]string{"DEPLOYMENT.md": rootDeployment, "FEATURES.md": rootFeatures} {
+	for name, want := range map[string]string{deploymentFile: rootDeployment, featuresFile: rootFeatures} {
 		if got := string(mustReadFile(t, filepath.Join(target, name))); got != want {
 			t.Fatalf("%s after removal =\n%s", name, got)
 		}

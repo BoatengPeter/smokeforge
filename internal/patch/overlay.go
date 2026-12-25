@@ -566,22 +566,28 @@ func applyInsert(
 		return err
 	}
 
-	own, err := overlay.adds(opts.Renderer, target)
+	return recordInsert(overlay, opts, applied, Block{
+		File:    target,
+		Marker:  marker,
+		Row:     row,
+		Project: insert.Scope == ScopeProject && opts.inWorkspace(),
+	})
+}
+
+// recordInsert notes the file and marker of an insert, and the block itself when
+// the file is Markdown that the overlay did not add.
+func recordInsert(overlay *Overlay, opts ApplyOptions, applied *Applied, block Block) error {
+	own, err := overlay.adds(opts.Renderer, block.File)
 	if err != nil {
 		return err
 	}
 
-	if isMarkdown(target) && !own {
-		applied.Blocks = appendBlock(applied.Blocks, Block{
-			File:    target,
-			Marker:  marker,
-			Row:     row,
-			Project: insert.Scope == ScopeProject && opts.inWorkspace(),
-		})
+	if isMarkdown(block.File) && !own {
+		applied.Blocks = appendBlock(applied.Blocks, block)
 	}
 
-	applied.Files = appendUnique(applied.Files, target)
-	applied.Markers = appendUnique(applied.Markers, marker)
+	applied.Files = appendUnique(applied.Files, block.File)
+	applied.Markers = appendUnique(applied.Markers, block.Marker)
 
 	return nil
 }

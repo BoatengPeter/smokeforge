@@ -16,6 +16,12 @@ type insertRequest struct {
 	before  bool
 }
 
+func insertBlockBefore(req insertRequest) (string, error) {
+	req.before = true
+
+	return insertBlock(req)
+}
+
 func insertBlock(req insertRequest) (string, error) {
 	if strings.TrimSpace(req.anchor) == "" {
 		return "", errors.New("anchor must not be empty")
@@ -30,24 +36,12 @@ func insertBlock(req insertRequest) (string, error) {
 	}
 
 	lines := strings.Split(req.content, "\n")
-	matches := make([]int, 0, 1)
 
-	for index, line := range lines {
-		if token, ok := lineToken(line, "smokeforge:anchor "); ok && token == req.anchor {
-			matches = append(matches, index)
-		}
+	anchorIndex, err := findAnchor(lines, req.file, req.anchor)
+	if err != nil {
+		return "", err
 	}
 
-	if len(matches) != 1 {
-		return "", fmt.Errorf(
-			"anchor %q must appear exactly once in %q (found %d)",
-			req.anchor,
-			req.file,
-			len(matches),
-		)
-	}
-
-	anchorIndex := matches[0]
 	indent := leadingWhitespace(lines[anchorIndex])
 	prefix, suffix := commentStyleForAnchor(req.file, lines[anchorIndex])
 
@@ -79,6 +73,23 @@ func insertBlock(req insertRequest) (string, error) {
 	result = append(result, lines[insertAt:]...)
 
 	return strings.Join(result, "\n"), nil
+}
+
+// findAnchor returns the index of the only line that holds the anchor.
+func findAnchor(lines []string, file, anchor string) (int, error) {
+	matches := make([]int, 0, 1)
+
+	for index, line := range lines {
+		if token, ok := lineToken(line, "smokeforge:anchor "); ok && token == anchor {
+			matches = append(matches, index)
+		}
+	}
+
+	if len(matches) != 1 {
+		return 0, fmt.Errorf("anchor %q must appear exactly once in %q (found %d)", anchor, file, len(matches))
+	}
+
+	return matches[0], nil
 }
 
 func hasMarkerLine(content, prefix, marker string) bool {

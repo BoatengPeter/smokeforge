@@ -12,7 +12,7 @@ live in [STACKS.md](STACKS.md).
 | Add and remove features in an existing project, with backups and automatic rollback | done | `internal/engine`, [docs/architecture/project-state.md](docs/architecture/project-state.md) |
 | Project state and lockfile with file hashes; drift detection | done | `internal/project` |
 | Versioned remote registry: checksum check, safe extraction, offline cache (`registry update`, `registry info`) | done | `internal/registry`, [docs/registry/manifest.md](docs/registry/manifest.md) |
-| Declarative overlays: files, anchors, JSON/YAML/TOML patches, dependencies, env; no template code runs | done | `internal/patch`, `internal/render`, [docs/registry/overlays.md](docs/registry/overlays.md) |
+| Declarative overlays: files, anchors, table rows, edits to workspace root files, JSON/YAML/TOML patches, dependencies, env; no template code runs | done | `internal/patch`, `internal/render`, [docs/registry/overlays.md](docs/registry/overlays.md) |
 | Browse the registry (`list stacks`, `list features`) | done | `internal/cli` |
 | Check the local environment (`doctor`) | done | `internal/cli` |
 | Self-update to a release (`update`) | done | `internal/selfupdate` |

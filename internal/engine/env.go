@@ -12,15 +12,18 @@ import (
 )
 
 type overlayApplication struct {
-	FeatureID   string
-	VariantID   string
-	Path        string
-	Dir         string
-	Files       []string
-	Markers     []string
-	Env         []patch.Env
-	Changes     []patch.Change
-	RegistryTag string
+	FeatureID string
+	VariantID string
+	Path      string
+	Dir       string
+	Files     []string
+	// ProjectFiles are the workspace root files that the overlay edited.
+	ProjectFiles []string
+	Markers      []string
+	Env          []patch.Env
+	Blocks       []patch.Block
+	Changes      []patch.Change
+	RegistryTag  string
 }
 
 func writeEnvFiles(root *os.Root, entries []patch.Env) error {

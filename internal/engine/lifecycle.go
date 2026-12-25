@@ -154,6 +154,7 @@ func applyAddedFeatures(
 	applications, envEntries, err := applyOverlayPlans(
 		ctx,
 		pc.root,
+		pc.target.Path,
 		prepared.overlays,
 		pc.renderer,
 	)
@@ -735,7 +736,7 @@ func withBackup(root string, files []string, mutate func() error) error {
 
 func applyOverlayPlans(
 	ctx context.Context,
-	root string,
+	root, targetPath string,
 	plans []resolve.OverlayPlan,
 	renderer *render.Renderer,
 ) ([]overlayApplication, []patch.Env, error) {
@@ -750,6 +751,7 @@ func applyOverlayPlans(
 		applied, err := patch.Apply(ctx, plan.Overlay, patch.ApplyOptions{
 			Root:       root,
 			OverlayDir: plan.Dir,
+			TargetPath: targetPath,
 			Renderer:   renderer,
 		})
 		if err != nil {
@@ -765,6 +767,7 @@ func applyOverlayPlans(
 			Markers:   applied.Markers,
 			Env:       applied.Env,
 			Changes:   applied.Changes,
+			Blocks:    applied.Blocks,
 		})
 		envEntries = append(envEntries, applied.Env...)
 	}
@@ -799,6 +802,7 @@ func buildAppliedOverlay(
 		Markers:     markers,
 		Env:         envKeys,
 		Changes:     application.Changes,
+		Blocks:      application.Blocks,
 	}, nil
 }
 
@@ -844,6 +848,8 @@ func opPaths(op patch.Op, renderer *render.Renderer) ([]string, error) {
 		return renderPath(renderer, op.InsertBefore.File)
 	case op.InsertAfter != nil:
 		return renderPath(renderer, op.InsertAfter.File)
+	case op.InsertRow != nil:
+		return renderPath(renderer, op.InsertRow.File)
 	case op.PatchJSON != nil:
 		return renderPath(renderer, op.PatchJSON.File)
 	case op.PatchYAML != nil:

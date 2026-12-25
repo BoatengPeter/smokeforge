@@ -27,9 +27,10 @@ type buildMetadata struct {
 
 func buildState(
 	req Request,
+	staging string,
 	builds []targetBuild,
 ) (*project.State, *project.Lock, error) {
-	metadata, err := collectBuildMetadata(req, builds)
+	metadata, err := collectBuildMetadata(req, staging, builds)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -65,7 +66,7 @@ func buildState(
 	return state, lock, nil
 }
 
-func collectBuildMetadata(req Request, builds []targetBuild) (*buildMetadata, error) {
+func collectBuildMetadata(req Request, staging string, builds []targetBuild) (*buildMetadata, error) {
 	metadata := &buildMetadata{
 		applied:        make([]project.AppliedOverlay, 0, len(builds)),
 		targets:        make([]project.Target, 0, len(builds)),
@@ -79,7 +80,7 @@ func collectBuildMetadata(req Request, builds []targetBuild) (*buildMetadata, er
 		features := featuresFromTarget(build.plan)
 		metadata.recordTarget(req, build, features)
 
-		applications, err := recordApplications(req, build)
+		applications, err := recordApplications(req, staging, build)
 		if err != nil {
 			return nil, err
 		}
@@ -119,11 +120,20 @@ func (m *buildMetadata) recordTarget(req Request, build targetBuild, features []
 	})
 }
 
-func recordApplications(req Request, build targetBuild) ([]project.AppliedOverlay, error) {
+func recordApplications(req Request, staging string, build targetBuild) ([]project.AppliedOverlay, error) {
 	applied := make([]project.AppliedOverlay, 0, len(build.applications))
 
 	for _, application := range build.applications {
 		files, envKeys, err := hashApplication(build.dir, application)
+		if err != nil {
+			return nil, err
+		}
+
+		if err := project.HashBlocks(staging, build.plan.Path, application.Blocks); err != nil {
+			return nil, err
+		}
+
+		projectFiles, err := hashFiles(staging, application.ProjectFiles)
 		if err != nil {
 			return nil, err
 		}
@@ -139,13 +149,15 @@ func recordApplications(req Request, build targetBuild) ([]project.AppliedOverla
 		}
 
 		applied = append(applied, project.AppliedOverlay{
-			Overlay:     overlayID,
-			Target:      build.plan.Path,
-			RegistryTag: req.Registry.Tag,
-			Files:       files,
-			Markers:     markers,
-			Env:         envKeys,
-			Changes:     application.Changes,
+			Overlay:      overlayID,
+			Target:       build.plan.Path,
+			RegistryTag:  req.Registry.Tag,
+			Files:        files,
+			ProjectFiles: projectFiles,
+			Markers:      markers,
+			Env:          envKeys,
+			Changes:      application.Changes,
+			Blocks:       application.Blocks,
 		})
 	}
 
@@ -181,17 +193,27 @@ func hashApplication(
 		tracked = append(tracked, ".env.example")
 	}
 
-	files := make(map[string]string, len(tracked))
-	for _, file := range tracked {
-		hash, err := project.HashFile(filepath.Join(staging, filepath.FromSlash(file)))
+	files, err := hashFiles(staging, tracked)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	return files, envKeys, nil
+}
+
+func hashFiles(root string, paths []string) (map[string]string, error) {
+	files := make(map[string]string, len(paths))
+
+	for _, file := range paths {
+		hash, err := project.HashFile(filepath.Join(root, filepath.FromSlash(file)))
 		if err != nil {
-			return nil, nil, fmt.Errorf("hash generated file %q: %w", file, err)
+			return nil, fmt.Errorf("hash generated file %q: %w", file, err)
 		}
 
 		files[file] = hash
 	}
 
-	return files, envKeys, nil
+	return files, nil
 }
 
 func featuresFromTarget(target resolve.TargetPlan) []string {

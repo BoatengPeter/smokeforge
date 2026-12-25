@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/BoatengPeter/smokeforge/internal/patch"
 	"github.com/BoatengPeter/smokeforge/internal/project"
 	"github.com/BoatengPeter/smokeforge/internal/registry"
 	"github.com/BoatengPeter/smokeforge/internal/render"
@@ -145,7 +146,43 @@ func buildTargets(ctx context.Context, req Request, staging string) ([]targetBui
 		builds = append(builds, build)
 	}
 
+	if err := applyProjectInserts(ctx, req, staging, builds); err != nil {
+		return nil, err
+	}
+
 	return builds, nil
+}
+
+// applyProjectInserts lets the overlays of each app edit files at the workspace
+// root. It runs last, because the root template and its overlays write those
+// files and their anchors.
+func applyProjectInserts(ctx context.Context, req Request, staging string, builds []targetBuild) error {
+	for _, build := range builds {
+		if build.plan.Path == "." {
+			continue
+		}
+
+		renderer := render.New(req.Plan.Name, build.plan.Variables).ForTarget(build.plan.Path)
+
+		for index, overlay := range build.plan.Overlays {
+			applied, err := patch.ApplyProject(ctx, overlay.Overlay, patch.ApplyOptions{
+				Root:       staging,
+				OverlayDir: overlay.Dir,
+				TargetPath: build.plan.Path,
+				Renderer:   renderer,
+			})
+			if err != nil {
+				return fmt.Errorf("edit project root for %q: %w", build.plan.Path, err)
+			}
+
+			application := &build.applications[index]
+			application.ProjectFiles = applied.Files
+			application.Blocks = append(application.Blocks, applied.Blocks...)
+			application.Markers = append(application.Markers, applied.Markers...)
+		}
+	}
+
+	return nil
 }
 
 func buildTarget(
@@ -168,7 +205,7 @@ func buildTarget(
 
 	defer func() { _ = targetRoot.Close() }()
 
-	targetRenderer := render.New(req.Plan.Name, target.Variables)
+	targetRenderer := render.New(req.Plan.Name, target.Variables).ForTarget(target.Path)
 
 	if _, err := renderBase(ctx, targetRoot, target, targetRenderer); err != nil {
 		return targetBuild{}, err
@@ -176,7 +213,7 @@ func buildTarget(
 
 	report(req, "applying feature overlays")
 
-	applications, envEntries, err := applyOverlayPlans(ctx, targetDir, target.Overlays, targetRenderer)
+	applications, envEntries, err := applyOverlayPlans(ctx, targetDir, target.Path, target.Overlays, targetRenderer)
 	if err != nil {
 		return targetBuild{}, err
 	}
@@ -212,7 +249,7 @@ func finalizeProject(
 
 	report(req, "writing project state")
 
-	state, lock, err := buildState(req, builds)
+	state, lock, err := buildState(req, staging, builds)
 	if err != nil {
 		return nil, err
 	}

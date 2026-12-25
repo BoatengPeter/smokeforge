@@ -52,9 +52,14 @@ type AppliedOverlay struct {
 	Target      string            `json:"target"`
 	RegistryTag string            `json:"registryTag"`
 	Files       map[string]string `json:"files"`
-	Markers     []string          `json:"markers"`
-	Env         []string          `json:"env,omitempty"`
-	Changes     []patch.Change    `json:"changes,omitempty"`
+	// ProjectFiles holds the files at the workspace root that an app's overlay
+	// edited. Its paths start at the project root, not at Target.
+	ProjectFiles map[string]string `json:"projectFiles,omitempty"`
+	Markers      []string          `json:"markers"`
+	Env          []string          `json:"env,omitempty"`
+	Changes      []patch.Change    `json:"changes,omitempty"`
+	// Blocks holds the overlay's inserts into Markdown files.
+	Blocks []patch.Block `json:"blocks,omitempty"`
 }
 
 // Lock pins the registry and template checksums for reproducibility.
@@ -77,6 +82,10 @@ const (
 	schemaBasic = 1
 	// schemaChanges is the first version whose overlays can hold changes.
 	schemaChanges = 2
+	// schemaBlocks is the first version whose overlays can hold blocks and project files.
+	schemaBlocks = 3
+
+	schemaLatest = schemaBlocks
 )
 
 // WriteState writes both project state files atomically, one file at a time. It
@@ -94,7 +103,11 @@ func WriteState(dir string, state *State, lock *Lock) error {
 
 	for _, applied := range state.Applied {
 		if len(applied.Changes) > 0 {
-			state.SchemaVersion = schemaChanges
+			state.SchemaVersion = max(state.SchemaVersion, schemaChanges)
+		}
+
+		if len(applied.Blocks)+len(applied.ProjectFiles) > 0 {
+			state.SchemaVersion = schemaBlocks
 		}
 	}
 
@@ -145,11 +158,11 @@ func checkSchemaVersion(path string) error {
 		return fmt.Errorf("load project state: parse %q: %w", path, err)
 	}
 
-	if header.SchemaVersion > schemaChanges {
+	if header.SchemaVersion > schemaLatest {
 		return fmt.Errorf(
 			"project state uses schemaVersion %d, but this smokeforge reads up to %d; update smokeforge",
 			header.SchemaVersion,
-			schemaChanges,
+			schemaLatest,
 		)
 	}
 
@@ -172,9 +185,9 @@ func LoadLock(dir string) (*Lock, error) {
 
 // Validate checks the state schema and required fields.
 func (s *State) Validate() error {
-	if s.SchemaVersion < schemaBasic || s.SchemaVersion > schemaChanges {
+	if s.SchemaVersion < schemaBasic || s.SchemaVersion > schemaLatest {
 		return fmt.Errorf(
-			"unsupported state schemaVersion %d: expected %d to %d", s.SchemaVersion, schemaBasic, schemaChanges,
+			"unsupported state schemaVersion %d: expected %d to %d", s.SchemaVersion, schemaBasic, schemaLatest,
 		)
 	}
 

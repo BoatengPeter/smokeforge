@@ -35,8 +35,8 @@ specs, code, tests, and docs.
 - **resolver** — The component that validates a selection and builds a plan.
 - **renderer** — Strict `text/template` rendering for files and paths.
 - **anchor** — A named comment in a base file where overlays insert code.
-- **marker** — Begin/end comments wrapping an inserted block so it can be
-  removed exactly.
+- **marker** — Begin/end comments wrapping an inserted block, or one comment
+  inside an inserted table row, so it can be removed exactly.
 - **patch operation** — A declarative overlay operation: add files, insert at an
   anchor, or patch JSON/YAML/TOML/dependencies/env.
 - **staging** — A temporary generation directory; the target is committed by
@@ -45,7 +45,8 @@ specs, code, tests, and docs.
   template/overlay checksums.
 - **project state** — `.smokeforge.json`, recording choices, targets, applied
   overlays, env keys, and per-file hashes.
-- **drift** — A tracked file whose current hash differs from project state.
+- **drift** — A tracked file whose current hash, recorded values, or inserted
+  Markdown blocks differ from project state.
 - **backup** — A timestamped snapshot under `.smokeforge/backups/` taken before
   a mutation.
 - **rollback** — Restoring the backup when a mutation fails.

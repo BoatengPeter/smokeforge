@@ -77,7 +77,7 @@ Notes:
 - `files` records hashes after generation for every file the overlay touched,
   including `.env.example` when the overlay contributes env keys. `.env` is not
   hashed because it contains local secrets.
-- `markers` lists the begin/end marker names inserted, enabling exact removal.
+- `markers` lists the block and row marker names inserted, enabling exact removal.
 - `env` lists environment keys contributed by the overlay.
 - `changes` lists what `addDependency`, `patchJSON`, `patchYAML`, and `patchTOML`
   did, one entry per value, so `remove` can restore it
@@ -96,7 +96,19 @@ Notes:
   `append` marks an added list element, and `parents` counts the objects that were
   created above the value. Changes to a file that the overlay added itself are not
   recorded.
-- `schemaVersion` is `2` when any overlay has `changes`, and `1` otherwise.
+- `projectFiles` records, like `files`, the workspace root files that an app's
+  overlay edited with `scope: project`. Its paths start at the project root, not
+  at `target`. Standalone projects record these edits in `files`.
+- `blocks` lists the overlay's inserts into Markdown files that it did not add
+  itself, each with a hash of the inserted text:
+
+  ```json
+  { "file": "FEATURES.md", "marker": "cache:redis", "row": true, "hash": "sha256:..." }
+  ```
+
+  `row` marks an `insertRow`, and `project` a file that is listed in `projectFiles`.
+- `schemaVersion` is `3` when any overlay has `blocks` or `projectFiles`, otherwise `2`
+  when any overlay has `changes`, and `1` otherwise.
 - `rootFeatures` target the repository root rather than a specific app.
 
 ## `.smokeforge.lock.json`
@@ -133,6 +145,11 @@ Before `add` or `remove` mutates anything (implemented):
    the hash recorded at generation (or after the last successful mutation).
    A file that overlays changed only through recorded `changes` is compared by
    those values instead, so `go mod tidy` or a formatter is not drift.
+   A Markdown file that overlays only inserted into is compared by its `blocks`:
+   a changed or missing block is drift, and edits around the blocks are not.
+   Ticking a checkbox inside a block, or padding a table row, is not drift either.
+   If an overlay added the file, or was applied before `blocks` existed, the whole
+   file is compared.
 3. Classify: unchanged, modified, deleted, or newly created at an overlapping
    path.
 4. If drift exists:

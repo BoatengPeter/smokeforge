@@ -30,6 +30,7 @@ type Op struct {
 	AddFiles      *AddFiles   `yaml:"addFiles"`
 	InsertBefore  *Insert     `yaml:"insertBefore"`
 	InsertAfter   *Insert     `yaml:"insertAfter"`
+	InsertRow     *Insert     `yaml:"insertRow"`
 	PatchJSON     *JSONPatch  `yaml:"patchJSON"`
 	PatchYAML     *YAMLPatch  `yaml:"patchYAML"`
 	PatchTOML     *TOMLPatch  `yaml:"patchTOML"`
@@ -47,12 +48,18 @@ type AddFile struct {
 	Overwrite bool   `yaml:"overwrite"`
 }
 
-// Insert adds a marked block before or after a named anchor.
+// ScopeProject makes an insert edit a file at the project root instead of in the
+// app's own directory. In a standalone project the two are the same.
+const ScopeProject = "project"
+
+// Insert adds a marked block before or after a named anchor, or a marked table
+// row above it. An empty Scope means the app's own directory.
 type Insert struct {
 	File    string `yaml:"file"`
 	Anchor  string `yaml:"anchor"`
 	Marker  string `yaml:"marker"`
 	Content string `yaml:"content"`
+	Scope   string `yaml:"scope"`
 }
 
 // JSONPatch edits a JSON document at a dot-separated path.
@@ -155,6 +162,7 @@ func (o Op) validate(overlayID string) error {
 		o.AddFiles != nil,
 		o.InsertBefore != nil,
 		o.InsertAfter != nil,
+		o.InsertRow != nil,
 		o.PatchJSON != nil,
 		o.PatchYAML != nil,
 		o.PatchTOML != nil,
@@ -177,6 +185,8 @@ func (o Op) validate(overlayID string) error {
 		return o.InsertBefore.validate()
 	case o.InsertAfter != nil:
 		return o.InsertAfter.validate()
+	case o.InsertRow != nil:
+		return o.InsertRow.validate()
 	case o.PatchJSON != nil:
 		return o.PatchJSON.validate()
 	case o.PatchYAML != nil:
@@ -223,6 +233,10 @@ func (i *Insert) validate() error {
 		if strings.ContainsAny(i.Marker, " \t\n") {
 			return fmt.Errorf("insert marker %q must not contain whitespace", i.Marker)
 		}
+	}
+
+	if i.Scope != "" && i.Scope != ScopeProject {
+		return fmt.Errorf("insert scope %q must be %q or empty", i.Scope, ScopeProject)
 	}
 
 	return nil
@@ -288,6 +302,9 @@ func (e *Env) validate() error {
 
 // ApplyOptions configures one overlay application.
 type ApplyOptions struct {
+	// TargetPath is the app's directory in a workspace, such as "apps/api". It is
+	// empty or "." when the app is the project root.
+	TargetPath string
 	Root       string
 	OverlayDir string
 	Renderer   *render.Renderer
@@ -301,12 +318,43 @@ type Applied struct {
 	// Changes records what structured operations did, except to files that the
 	// overlay added itself: removal deletes those.
 	Changes []Change
+	// Blocks records the inserts into Markdown files that the overlay did not add
+	// itself. Their hashes are still empty.
+	Blocks []Block
 }
 
 // Apply executes an overlay against a staged project tree. Paths are
 // constrained to the project root, inserted blocks are marked, and every
-// operation is verified as it is applied.
+// operation is verified as it is applied. For an app in a workspace it leaves
+// out the inserts with ScopeProject, which need ApplyProject.
 func Apply(ctx context.Context, overlay *Overlay, opts ApplyOptions) (*Applied, error) {
+	return applySelected(ctx, overlay, opts, func(op Op) bool {
+		return !opts.inWorkspace() || !op.projectScoped()
+	})
+}
+
+// ApplyProject executes only the inserts with ScopeProject. opts.Root is the
+// workspace root, whose files must exist already. Markers name the app, because
+// several apps can select the same feature.
+func ApplyProject(ctx context.Context, overlay *Overlay, opts ApplyOptions) (*Applied, error) {
+	return applySelected(ctx, overlay, opts, Op.projectScoped)
+}
+
+func (o ApplyOptions) inWorkspace() bool {
+	return o.TargetPath != "" && o.TargetPath != "."
+}
+
+func (o Op) projectScoped() bool {
+	for _, insert := range []*Insert{o.InsertBefore, o.InsertAfter, o.InsertRow} {
+		if insert != nil && insert.Scope == ScopeProject {
+			return true
+		}
+	}
+
+	return false
+}
+
+func applySelected(ctx context.Context, overlay *Overlay, opts ApplyOptions, selected func(Op) bool) (*Applied, error) {
 	if err := overlay.Validate(); err != nil {
 		return nil, err
 	}
@@ -335,6 +383,10 @@ func Apply(ctx context.Context, overlay *Overlay, opts ApplyOptions) (*Applied, 
 			return nil, fmt.Errorf("apply overlay %q: op %d: %w", overlay.ID, index, err)
 		}
 
+		if !selected(op) {
+			continue
+		}
+
 		if err := applyOp(root, overlay, opts, op, applied); err != nil {
 			return nil, fmt.Errorf("apply overlay %q: op %d: %w", overlay.ID, index, err)
 		}
@@ -354,9 +406,11 @@ func applyOp(
 	case op.AddFiles != nil:
 		return applyAddFiles(root, overlay, opts, *op.AddFiles, applied)
 	case op.InsertBefore != nil:
-		return applyInsert(root, overlay, opts, op.InsertBefore, true, applied)
+		return applyInsert(root, overlay, opts, op.InsertBefore, insertBlockBefore, false, applied)
 	case op.InsertAfter != nil:
-		return applyInsert(root, overlay, opts, op.InsertAfter, false, applied)
+		return applyInsert(root, overlay, opts, op.InsertAfter, insertBlock, false, applied)
+	case op.InsertRow != nil:
+		return applyInsert(root, overlay, opts, op.InsertRow, insertRow, true, applied)
 	case op.PatchJSON != nil:
 		return applyDocumentPatch(root, overlay, opts.Renderer, documentPatch(*op.PatchJSON), patchJSON, applied)
 	case op.PatchYAML != nil:
@@ -464,12 +518,18 @@ func applyInsert(
 	overlay *Overlay,
 	opts ApplyOptions,
 	insert *Insert,
-	before bool,
+	edit func(insertRequest) (string, error),
+	row bool,
 	applied *Applied,
 ) error {
 	target, err := opts.Renderer.RenderPath(insert.File)
 	if err != nil {
 		return fmt.Errorf("render insert file %q: %w", insert.File, err)
+	}
+
+	target, err = safeRelativePath(target)
+	if err != nil {
+		return fmt.Errorf("insert file: %w", err)
 	}
 
 	data, mode, err := readFile(root, target)
@@ -487,13 +547,16 @@ func applyInsert(
 		marker = overlay.ID
 	}
 
-	updated, err := insertBlock(insertRequest{
+	if insert.Scope == ScopeProject && opts.inWorkspace() {
+		marker = opts.TargetPath + ":" + marker
+	}
+
+	updated, err := edit(insertRequest{
 		file:    target,
 		content: string(data),
 		anchor:  insert.Anchor,
 		marker:  marker,
 		block:   string(block),
-		before:  before,
 	})
 	if err != nil {
 		return err
@@ -503,8 +566,28 @@ func applyInsert(
 		return err
 	}
 
-	applied.Files = appendUnique(applied.Files, target)
-	applied.Markers = appendUnique(applied.Markers, marker)
+	return recordInsert(overlay, opts, applied, Block{
+		File:    target,
+		Marker:  marker,
+		Row:     row,
+		Project: insert.Scope == ScopeProject && opts.inWorkspace(),
+	})
+}
+
+// recordInsert notes the file and marker of an insert, and the block itself when
+// the file is Markdown that the overlay did not add.
+func recordInsert(overlay *Overlay, opts ApplyOptions, applied *Applied, block Block) error {
+	own, err := overlay.adds(opts.Renderer, block.File)
+	if err != nil {
+		return err
+	}
+
+	if isMarkdown(block.File) && !own {
+		applied.Blocks = appendBlock(applied.Blocks, block)
+	}
+
+	applied.Files = appendUnique(applied.Files, block.File)
+	applied.Markers = appendUnique(applied.Markers, block.Marker)
 
 	return nil
 }

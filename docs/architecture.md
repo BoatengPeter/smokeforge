@@ -156,7 +156,7 @@ flowchart LR
         infra["docker + ci:github"]
     end
 
-    anchors --> ops["Declarative operations\naddFiles\ninsertBefore/After\npatchJSON/YAML/TOML\naddDependency\nenv"]
+    anchors --> ops["Declarative operations\naddFiles\ninsertBefore/After/Row\npatchJSON/YAML/TOML\naddDependency\nenv"]
     overlays --> ops
     ops --> tree["Generated project"]
 

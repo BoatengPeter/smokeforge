@@ -326,6 +326,9 @@ Rules:
 - The built-in `project_name` is restricted by the CLI on `smokeforge new`:
   letters and digits (any script), spaces, `.`, `_`, and `-`, starting with a
   letter or digit, at most 64 characters. `project_slug` is derived from it.
+- The built-in `target_prefix` (0.5.0+) is the app's path from the project root,
+  such as `apps/api/`, and empty in a standalone project. See
+  [`scope: project`](overlays.md#scope-project).
 - Workspace roots (`workspace/monorepo`, `workspace/fullstack`,
   `workspace/mobile`) and their overlays also receive `workspace_api`,
   `workspace_web`, `workspace_desktop`, `workspace_android`, and

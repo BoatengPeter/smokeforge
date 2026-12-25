@@ -6,6 +6,24 @@ semantic versioning with pre-1.0 releases using `v0.x.y`.
 
 ## [Unreleased]
 
+### Added
+
+- Overlays can add a row to a Markdown table with `insertRow`. The marker sits inside
+  the row, so the table stays whole and `smokeforge remove` deletes that line.
+- `insertBefore`, `insertAfter`, and `insertRow` accept `scope: project`, which lets an
+  app's overlay edit an existing file at the workspace root.
+- Templates can use `target_prefix`, the app's path from the project root.
+
+### Changed
+
+- In a Markdown file that features only insert into, `add`, `remove`, and `doctor`
+  compare the inserted blocks and rows, not the whole file. Edits around them, ticked
+  checkboxes, and table padding no longer count as drift. A changed or missing
+  block still does. This covers projects created with this version or later.
+- Projects with such inserts, and workspaces whose apps edited root files, use
+  `schemaVersion: 3` in `.smokeforge.json`. Older versions of smokeforge refuse them
+  and ask for an update.
+
 ## [0.4.0] - 2026-12-22
 
 ### Added

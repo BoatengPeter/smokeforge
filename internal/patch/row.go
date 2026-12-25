@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-const rowToken = "smokeforge:row "
+const rowPrefix = "smokeforge:row "
 
 // insertRow adds one Markdown table row above the anchor line. A comment line of
 // its own would end the table, so the marker sits inside the row's last cell.
@@ -28,7 +28,7 @@ func insertRow(req insertRequest) (string, error) {
 		return "", fmt.Errorf("insertRow content for %q must be one Markdown table row: | cell | cell |", req.file)
 	}
 
-	if hasMarkerLine(req.content, rowToken, req.marker) {
+	if hasMarkerLine(req.content, rowPrefix, req.marker) {
 		return req.content, nil
 	}
 
@@ -43,7 +43,7 @@ func insertRow(req insertRequest) (string, error) {
 		return "", fmt.Errorf("anchor %q in %q must be directly below a table row", req.anchor, req.file)
 	}
 
-	row = strings.TrimRight(cells, " \t") + " " + markerLine("<!--", "-->", rowToken+req.marker) + " |"
+	row = strings.TrimRight(cells, " \t") + " " + markerLine("<!--", "-->", rowPrefix+req.marker) + " |"
 
 	return strings.Join(slices.Insert(lines, anchor, row), "\n"), nil
 }
@@ -58,7 +58,7 @@ func removeRow(content, marker string) (string, error) {
 	found := -1
 
 	for index, line := range lines {
-		if token, ok := lineToken(line, rowToken); !ok || token != marker {
+		if token, ok := lineToken(line, rowPrefix); !ok || token != marker {
 			continue
 		}
 

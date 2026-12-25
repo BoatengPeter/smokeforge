@@ -161,7 +161,7 @@ touches the network. `registry` depends on `manifest`.
 5. **Run the gate:** `go test ./...`, `golangci-lint run`, `gofmt`.
 6. **Update docs** when you change commands, flags, manifest fields, operation
    types, or behavior. Update the README command/status tables if needed.
-   Mark a shipped feature `Done` in `FEATURES.md`, and update `DEPLOYMENT.md`
+   Add a `done` row to `FEATURES.md` when a feature ships (planned work goes in the roadmap), and update `DEPLOYMENT.md`
    in the same change when releasing or deploying works differently.
 7. **Commit only if the operator asked.** Use conventional commit prefixes.
 

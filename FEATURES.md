@@ -1,9 +1,9 @@
 # Features
 
-What Smokeforge does today and what is planned. **done** means it is released
-and tested; **planned** means it is not built yet. Update this table in the same
-change as the code. Versions and per-overlay detail live in
-[STACKS.md](STACKS.md).
+What Smokeforge does today: only features that are released and tested, all
+`done`. Add a row in the same change that finishes a feature. Planned work lives
+in the [roadmap](docs/development/roadmap.md); versions and per-overlay detail
+live in [STACKS.md](STACKS.md).
 
 | Feature | Status | Where |
 | --- | --- | --- |
@@ -26,9 +26,3 @@ change as the code. Versions and per-overlay detail live in
 | Electron and egui desktop apps | done | [STACKS.md](STACKS.md#desktop) |
 | Logs in every base; opt-in OpenTelemetry (`observability`) and Sentry (`error-tracking:sentry`) | done | [STACKS.md](STACKS.md), [docs/production.md](docs/production.md) |
 | PostgreSQL backups with restore runbooks (`backup:wal-g`, `backup:pgbackrest`) | done | [docs/production.md](docs/production.md#2-save-the-backup-encryption-key) |
-| Every generated project has a root `DEPLOYMENT.md` checklist and `FEATURES.md` | planned | Registry templates |
-| Python/FastAPI API | planned | [STACKS.md](STACKS.md#backend-options--provisional) |
-| GPUI desktop app | planned | [STACKS.md](STACKS.md#desktop) |
-| `smokeforge install` | planned | [docs/development/roadmap.md](docs/development/roadmap.md) |
-| Homebrew tap | planned | [PUBLISHING.md](PUBLISHING.md#8-homebrew-when-the-tap-exists) |
-| Desktop OAuth sign-in and auto-update | planned | Registry issues #6 and #7 |

@@ -588,7 +588,25 @@ func printSuccess(
 	return err
 }
 
+// nextStepLines lists what to do in the new project: the commands of its stack,
+// then the checklist to read before production.
 func nextStepLines(plan *resolve.Plan, path string, dockerInstalled bool) []string {
+	return append(stackNextSteps(plan, path, dockerInstalled), deploymentNextSteps(path)...)
+}
+
+// deploymentNextSteps points at the project's checklist, if it has one. Registries
+// before v0.18.0 kept it in docs.
+func deploymentNextSteps(path string) []string {
+	for _, checklist := range []string{"DEPLOYMENT.md", "docs/DEPLOYMENT.md"} {
+		if _, err := os.Stat(filepath.Join(path, filepath.FromSlash(checklist))); err == nil {
+			return []string{"", "  Before production, read " + checklist}
+		}
+	}
+
+	return nil
+}
+
+func stackNextSteps(plan *resolve.Plan, path string, dockerInstalled bool) []string {
 	lines := []string{
 		tui.Muted("Next steps:"),
 		"  cd " + path,
@@ -623,10 +641,6 @@ func nextStepLines(plan *resolve.Plan, path string, dockerInstalled bool) []stri
 		lines = append(lines, databaseNextSteps(hasFeature(plan, "database"), "make ", dockerInstalled)...)
 
 		lines = append(lines, "  make run            # http://localhost:"+cmp.Or(plan.Target.Variables["http_port"], "8080")+"/docs")
-
-		if _, err := os.Stat(filepath.Join(path, "docs", "DEPLOYMENT.md")); err == nil {
-			lines = append(lines, "", "  Before production, read docs/DEPLOYMENT.md")
-		}
 
 		return lines
 	}

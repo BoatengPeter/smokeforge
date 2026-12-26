@@ -62,6 +62,7 @@ CLI tests: Go unit/integration/race, generated fixture build, cross-build matrix
 | Better Auth | 1.7.22 | Email/password + email OTP sessions |
 | PostHog JS | 1.447.15 | Optional privacy-first overlay |
 | Deployment | Node/Docker | `output: "standalone"` |
+| Search visibility | `search_visibility`: `auto` (default), `public`, `private` | `auto` is public standalone, private in a workspace; private sends `X-Robots-Tag: noindex, nofollow`, noindex metadata, no sitemap; `SEARCH_NOINDEX=true` for a public staging build |
 
 ### Defaults
 
